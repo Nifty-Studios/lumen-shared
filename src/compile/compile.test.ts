@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { createLumen } from "../client";
 import { nodeDriver } from "../client/test-driver";
-import { buildManuscript, numberWords, PRESETS, toDocx, toEpub, toFdx, toFountain, toHtml, toMarkdown, toPdf, toText, type CompileOptions, type PdfMakeLike, type PresetId } from "./index";
+import { buildManuscript, numberWords, parseFountain, PRESETS, toDocx, toEpub, toFdx, toFountain, toHtml, toMarkdown, toPdf, toText, type CompileOptions, type PdfMakeLike, type PresetId } from "./index";
 import { PDF_FONTS } from "./pdf";
 
 const options = (id: PresetId, extra: Partial<CompileOptions> = {}): CompileOptions => ({ ...PRESETS.find((p) => p.id === id)!.options, title: "The Long Night", author: "Ada Writer", ...extra });
@@ -133,5 +133,59 @@ describe("screenplays", () => {
     const fdx = toFdx(m);
     expect(fdx).toMatch(/<Paragraph Type="Scene Heading"><Text>ext. bus stop - night<\/Text><\/Paragraph>/);
     expect(fdx).toMatch(/<Paragraph Type="Parenthetical"><Text>\(quietly\)<\/Text><\/Paragraph>/);
+  });
+});
+
+describe("fountain import", () => {
+  const script = `Title: Night Bus
+Author: Ada Writer
+
+EXT. BUS STOP - NIGHT
+
+Rain hammers a lone shelter.
+
+MARA
+(quietly)
+Last one tonight.
+
+CUT TO:
+
+INT. BUS - CONTINUOUS
+
+The driver doesn't look up.
+
+@McGRATH
+Fare.
+`;
+
+  it("reads scenes and their elements", () => {
+    const s = parseFountain(script);
+    expect(s).toMatchObject({ title: "Night Bus", author: "Ada Writer" });
+    expect(s.scenes.map((x) => x.heading)).toEqual(["EXT. BUS STOP - NIGHT", "INT. BUS - CONTINUOUS"]);
+    expect(s.scenes[0]!.lines).toEqual([
+      { element: "action", text: "Rain hammers a lone shelter." },
+      { element: "character", text: "MARA" },
+      { element: "parenthetical", text: "quietly" },
+      { element: "dialogue", text: "Last one tonight." },
+      { element: "transition", text: "CUT TO:" },
+    ]);
+    expect(s.scenes[1]!.lines.slice(1)).toEqual([
+      { element: "character", text: "McGRATH" },
+      { element: "dialogue", text: "Fare." },
+    ]);
+  });
+
+  it("imports a script as a screenplay project that compiles back to the same lines", async () => {
+    const lumen = createLumen(nodeDriver());
+    await lumen.start();
+    await lumen.continueSignedOut();
+    const space = (await lumen.getSpace())!;
+    const id = await lumen.writing.importFountain(space.id, script);
+    const b = (await lumen.writing.binder(id))!;
+    expect(b.project).toMatchObject({ title: "Night Bus", meta: { kind: "screenplay" } });
+    expect(b.roots.draft!.children[0]!.children.map((c) => c.title)).toEqual(["Ext. Bus Stop - Night", "Int. Bus - Continuous"]);
+    const m = buildManuscript((await lumen.writing.compileSource(id))!, options("screenplay", { title: "Night Bus" }));
+    const again = parseFountain(toFountain(m));
+    expect(again.scenes.map((s) => s.lines.length)).toEqual([5, 3]);
   });
 });

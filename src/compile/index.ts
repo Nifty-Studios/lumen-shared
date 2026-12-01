@@ -422,5 +422,6 @@ export class Notes {
 
 export { toMarkdown, toText, toHtml, toFountain, toFdx, htmlItems, manuscriptCss } from "./text";
 export { toEpub } from "./epub";
+export { parseFountain, type FountainScript } from "./fountain";
 export { toDocx } from "./docx";
 export { toPdf, type PdfMakeLike } from "./pdf";

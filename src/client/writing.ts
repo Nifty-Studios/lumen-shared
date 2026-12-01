@@ -32,6 +32,7 @@ import {
   type TemplateNode,
 } from "../writing";
 import type { CompileSource, SourceNode } from "../compile";
+import { parseFountain } from "../compile/fountain";
 import type { LocalStore } from "./store";
 import { editorDoc, pageTitle, type Workspace } from "./workspace";
 
@@ -80,6 +81,9 @@ export interface Snapshot {
 }
 
 const BASELINE = "writing_baseline";
+
+/** "INT. KITCHEN - NIGHT" → "Int. Kitchen - Night", for binder titles. */
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s.(/-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
 
 /** Where a moved page goes among its new siblings (see Workspace.movePage). */
 export type Position = number | { before: string } | { after: string };
@@ -284,6 +288,50 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
         return page ? [{ id: n.id, title: n.title, folder: n.folder, include: n.details.include, page, children: n.children.flatMap(toSource) }] : [];
       };
       return { title: b.project.title, kind: b.project.meta.kind, draft: (b.roots.draft?.children ?? []).flatMap(toSource), blocks };
+    },
+
+    /**
+     * A Fountain screenplay as a new screenplay project: one document per scene, in Act One,
+     * each line as its script element. Returns the project id.
+     */
+    async importFountain(spaceId: string, source: string, fallbackTitle = "Imported script"): Promise<string> {
+      const script = parseFountain(source);
+      const id = await this.createProject(spaceId, { title: script.title || fallbackTitle, kind: "screenplay" });
+      const b = await binder(id);
+      const draft = b?.roots.draft;
+      if (!draft) return id;
+      // The template's starter scene goes; the script's scenes take its place in Act One.
+      const act = draft.children[0] ?? draft;
+      for (const starter of act.children) await workspace.setPageAlive(starter.id, false);
+      const s = await spaceOf(spaceId);
+      const TYPE = { scene: "scene_heading", action: "action", character: "character", parenthetical: "parenthetical", dialogue: "dialogue", transition: "transition" } as const;
+      for (const [n, scene] of script.scenes.entries()) {
+        const docId = await addNode(s, act.id, { title: scene.heading ? titleCase(scene.heading) : n === 0 ? "Opening" : `Scene ${n + 1}` });
+        const now = Date.now();
+        const lines = [...(scene.heading ? [{ element: "scene" as const, text: scene.heading }] : []), ...scene.lines];
+        const ids = lines.map(() => uuidv7());
+        await write([
+          ...lines.map((l, i) => ({
+            table: "block" as const,
+            id: ids[i]!,
+            changes: Object.entries({
+              space_id: spaceId,
+              type: TYPE[l.element],
+              properties: { title: richText(l.text) },
+              content: [],
+              format: {},
+              parent_id: docId,
+              parent_table: "block",
+              collection_id: null,
+              alive: true,
+              created_time: now,
+              last_edited_time: now,
+            } as Record<string, Json>).map(([f, value]) => ({ path: [f], value })),
+          })),
+          { table: "block", id: docId, changes: [{ path: ["content"], value: ids }] },
+        ]);
+      }
+      return id;
     },
 
     /** Is this page a project (format.project)? */
