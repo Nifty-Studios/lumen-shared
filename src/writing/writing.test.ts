@@ -65,6 +65,16 @@ async function device() {
 const allOps = async (l: Lumen): Promise<Op[]> =>
   (await l.db.select().from(ops)).map((r) => ({ id: r.id, table: r.table_name, record_id: r.record_id, path: r.path, value: r.value, hlc: r.hlc, device_id: r.device_id }) as Op);
 
+describe("making pages", () => {
+  it("keeps every new page even when the caller's copy of the workspace is stale", async () => {
+    const lumen = await device();
+    const stale = (await lumen.getSpace())!;
+    const a = await lumen.createPage(stale, null);
+    const b = await lumen.createPage(stale, null);
+    expect((await lumen.getSpace())!.pages).toEqual([...stale.pages, a, b]);
+  });
+});
+
 describe("moving pages", () => {
   it("places a page before or after a sibling, ignoring trashed pages for numbers", async () => {
     const lumen = await device();

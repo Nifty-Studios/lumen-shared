@@ -387,10 +387,14 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
     };
   }
 
-  async function createPage(s: Space, parentId: string | null): Promise<string> {
+  async function createPage(given: Space, parentId: string | null): Promise<string> {
     const now = Date.now();
     const id = uuidv7();
     const parent = parentId ? await getBlock(parentId) : undefined;
+    // The list as stored now, not as the caller last saw it: a stale copy would drop pages
+    // made since (two pages made in quick succession lost the first one from the sidebar).
+    const [fresh] = await db.select().from(space).where(eq(space.id, given.id));
+    const s = fresh ?? given;
     await write([
       {
         table: "block",
