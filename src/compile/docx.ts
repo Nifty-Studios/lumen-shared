@@ -7,6 +7,7 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   Header,
   HeadingLevel,
   ImageRun,
@@ -25,10 +26,19 @@ import { plain, roundedWords } from "./index";
 const TWIP = 1440; // per inch
 const PAGE = { letter: { w: 8.5, h: 11 }, a4: { w: 8.27, h: 11.69 }, "6x9": { w: 6, h: 9 } };
 
-function runs(rs: Run[], font: string): ParagraphChild[] {
-  return rs.map((r) => {
+/** Footnotes for the document, numbered as they're met. */
+type Footnotes = Record<number, { children: Paragraph[] }>;
+
+function runs(rs: Run[], font: string, notes?: Footnotes): ParagraphChild[] {
+  return rs.flatMap((r) => {
     const t = new TextRun({ text: r.text, font: r.code ? "Courier New" : font, ...(r.b ? { bold: true } : {}), ...(r.i ? { italics: true } : {}), ...(r.u ? { underline: {} } : {}), ...(r.s ? { strike: true } : {}) });
-    return r.href ? new ExternalHyperlink({ link: r.href, children: [new TextRun({ text: r.text, style: "Hyperlink", font })] }) : t;
+    const out: ParagraphChild[] = [r.href ? new ExternalHyperlink({ link: r.href, children: [new TextRun({ text: r.text, style: "Hyperlink", font })] }) : t];
+    if (r.note && notes) {
+      const n = Object.keys(notes).length + 1;
+      notes[n] = { children: [new Paragraph({ children: [new TextRun({ text: r.note, font, size: 20 })] })] };
+      out.push(new FootnoteReferenceRun(n));
+    }
+    return out;
   });
 }
 
@@ -47,6 +57,7 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
   const line = Math.round(240 * o.lineHeight);
   const size = PAGE[o.page];
   const body: Paragraph[] = [];
+  const notes: Footnotes = {};
   const surname = m.author.trim().split(/\s+/).pop() ?? "";
   const manuscript = o.titlePage && o.lineHeight >= 2;
 
@@ -89,7 +100,7 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
         break;
       }
       case "subhead":
-        body.push(new Paragraph({ heading: it.level === 2 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4, spacing: { before: 240, after: 120, line }, children: runs(it.runs, font) }));
+        body.push(new Paragraph({ heading: it.level === 2 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4, spacing: { before: 240, after: 120, line }, children: runs(it.runs, font, notes) }));
         break;
       case "break":
         body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line }, children: [new TextRun({ text: it.text, font })] }));
@@ -117,12 +128,12 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
       }
       case "para": {
         const base: IParagraphOptions = { spacing: { line, after: o.indent ? 0 : 160 } };
-        if (it.style === "bullet") body.push(new Paragraph({ ...base, bullet: { level: Math.min(8, it.depth) }, children: runs(it.runs, font) }));
-        else if (it.style === "number") body.push(new Paragraph({ ...base, numbering: { reference: "numbers", level: Math.min(8, it.depth) }, children: runs(it.runs, font) }));
-        else if (it.style === "todo") body.push(new Paragraph({ ...base, indent: { left: 360 * (it.depth + 1) }, children: [new TextRun({ text: it.checked ? "☑ " : "☐ ", font }), ...runs(it.runs, font)] }));
-        else if (it.style === "quote") body.push(new Paragraph({ ...base, indent: { left: 720, right: 720 }, children: runs(it.runs.map((r) => ({ ...r, i: !r.i })), font) }));
+        if (it.style === "bullet") body.push(new Paragraph({ ...base, bullet: { level: Math.min(8, it.depth) }, children: runs(it.runs, font, notes) }));
+        else if (it.style === "number") body.push(new Paragraph({ ...base, numbering: { reference: "numbers", level: Math.min(8, it.depth) }, children: runs(it.runs, font, notes) }));
+        else if (it.style === "todo") body.push(new Paragraph({ ...base, indent: { left: 360 * (it.depth + 1) }, children: [new TextRun({ text: it.checked ? "☑ " : "☐ ", font }), ...runs(it.runs, font, notes)] }));
+        else if (it.style === "quote") body.push(new Paragraph({ ...base, indent: { left: 720, right: 720 }, children: runs(it.runs.map((r) => ({ ...r, i: !r.i })), font, notes) }));
         else if (it.style === "code") body.push(new Paragraph({ ...base, children: plain(it.runs).split("\n").flatMap((l, i) => [new TextRun({ text: l, font: "Courier New", size: 20, break: i ? 1 : 0 })]) }));
-        else body.push(new Paragraph({ ...base, ...(o.indent && !it.first ? { indent: { firstLine: 720 } } : {}), children: runs(it.runs, font) }));
+        else body.push(new Paragraph({ ...base, ...(o.indent && !it.first ? { indent: { firstLine: 720 } } : {}), children: runs(it.runs, font, notes) }));
       }
     }
   }
@@ -130,6 +141,7 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
   const headerText = manuscript ? `${surname} / ${m.title.toUpperCase().slice(0, 40)} / ` : "";
   const doc = new Document({
     creator: m.author || "Lumen",
+    footnotes: notes,
     title: m.title,
     styles: {
       default: { document: { run: { font, size: o.font === "mono" ? 24 : 24 }, paragraph: { spacing: { line } } } },

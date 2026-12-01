@@ -8,7 +8,7 @@ export interface SlashItem {
   key: string;
   title: string;
   subtext: string;
-  group: "Basic" | "Lists" | "Blocks";
+  group: "Basic" | "Lists" | "Blocks" | "Script";
   icon: IconName;
   /** Markdown-style shortcut that also creates this block, shown as a hint. */
   shortcut?: string;
@@ -32,6 +32,13 @@ const DEFS: Def[] = [
   { key: "code", title: "Code", subtext: "A monospaced snippet", group: "Blocks", icon: "code-xml", shortcut: "```", aliases: ["snippet", "pre", "codeblock"], block: { type: "codeBlock" } },
   { key: "divider", title: "Divider", subtext: "A quiet line between ideas", group: "Blocks", icon: "separator-horizontal", shortcut: "---", aliases: ["hr", "line", "separator", "rule"], block: { type: "divider" } },
   { key: "image", title: "Image", subtext: "Add a picture", group: "Blocks", icon: "image", aliases: ["img", "picture", "photo"], block: { type: "image" } },
+  // Screenplays. In a script, Tab changes the element and Enter picks the usual next one.
+  { key: "scene", title: "Scene heading", subtext: "INT. KITCHEN - NIGHT", group: "Script", icon: "clapperboard", aliases: ["slug", "int", "ext", "screenplay"], block: { type: "script", props: { element: "scene" } } },
+  { key: "action", title: "Action", subtext: "What we see", group: "Script", icon: "pilcrow", aliases: ["description", "screenplay"], block: { type: "script", props: { element: "action" } } },
+  { key: "character", title: "Character", subtext: "Who speaks next", group: "Script", icon: "user-round", aliases: ["speaker", "name", "screenplay"], block: { type: "script", props: { element: "character" } } },
+  { key: "dialogue", title: "Dialogue", subtext: "What they say", group: "Script", icon: "message-circle", aliases: ["line", "speech", "screenplay"], block: { type: "script", props: { element: "dialogue" } } },
+  { key: "parenthetical", title: "Parenthetical", subtext: "(how they say it)", group: "Script", icon: "message-square", aliases: ["wryly", "screenplay"], block: { type: "script", props: { element: "parenthetical" } } },
+  { key: "transition", title: "Transition", subtext: "CUT TO:", group: "Script", icon: "arrow-right", aliases: ["cut", "fade", "screenplay"], block: { type: "script", props: { element: "transition" } } },
 ];
 
 export function slashItems(editor: BlockNoteEditor<any, any, any>): SlashItem[] {

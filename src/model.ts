@@ -34,10 +34,18 @@ export const BLOCK_TYPES = [
   "task",
   // v2.0: a frozen copy of a writing document (see client/writing.ts), never in `content`.
   "snapshot",
+  // v2.0: screenplay elements (one editor block, "script", with an element prop)
+  "scene_heading",
+  "action",
+  "character",
+  "parenthetical",
+  "dialogue",
+  "transition",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
-export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background";
+/** `comment` and `footnote` carry their note in `value`. */
+export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background" | "comment" | "footnote";
 
 // Type aliases (not interfaces) so they stay assignable to Json.
 export type Mark = {

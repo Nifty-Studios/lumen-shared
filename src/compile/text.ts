@@ -1,30 +1,36 @@
 // Text-shaped writers: Markdown, plain text, a standalone HTML page, Fountain and Final Draft.
 
 import type { Item, Manuscript, Run, ScreenElement } from "./index";
-import { plain, roundedWords } from "./index";
+import { Notes, plain, roundedWords } from "./index";
 
 const mdEscape = (s: string) => s.replace(/([\\`*_[\]#<>])/g, "\\$1");
 
-function mdRuns(runs: Run[]): string {
+function mdRuns(runs: Run[], notes?: Notes): string {
   return runs
     .map((r) => {
-      if (!r.text) return "";
-      if (r.code) return "`" + r.text.replace(/`/g, "ˋ") + "`";
-      // Marks wrap the words, not the spaces around them.
-      const [, lead, body, trail] = r.text.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
-      if (!body) return r.text;
-      let t = mdEscape(body!);
-      if (r.b) t = `**${t}**`;
-      if (r.i) t = `*${t}*`;
-      if (r.s) t = `~~${t}~~`;
-      if (r.href) t = `[${t}](${r.href})`;
-      return lead + t + trail;
+      const mark = r.note && notes ? `[^${notes.add(r.note)}]` : "";
+      return mdRun(r) + mark;
     })
     .join("");
 }
 
+function mdRun(r: Run): string {
+  if (!r.text) return "";
+  if (r.code) return "`" + r.text.replace(/`/g, "ˋ") + "`";
+  // Marks wrap the words, not the spaces around them.
+  const [, lead, body, trail] = r.text.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
+  if (!body) return r.text;
+  let t = mdEscape(body);
+  if (r.b) t = `**${t}**`;
+  if (r.i) t = `*${t}*`;
+  if (r.s) t = `~~${t}~~`;
+  if (r.href) t = `[${t}](${r.href})`;
+  return lead + t + trail;
+}
+
 export function toMarkdown(m: Manuscript): string {
   const out: string[] = [];
+  const notes = new Notes();
   if (m.options.titlePage) out.push(`# ${m.title}`, ...(m.author ? ["", `*${m.author}*`] : []), "");
   const top = m.options.titlePage ? 1 : 0;
   let list = false;
@@ -40,7 +46,7 @@ export function toMarkdown(m: Manuscript): string {
         break;
       }
       case "subhead":
-        out.push(`${"#".repeat(Math.min(6, it.level + 1 + top))} ${mdRuns(it.runs)}`, "");
+        out.push(`${"#".repeat(Math.min(6, it.level + 1 + top))} ${mdRuns(it.runs, notes)}`, "");
         break;
       case "break":
         out.push(`<p align="center">${it.text}</p>`, "");
@@ -56,24 +62,27 @@ export function toMarkdown(m: Manuscript): string {
         break;
       case "para": {
         const pad = "  ".repeat(it.depth);
-        if (it.style === "bullet") out.push(`${pad}- ${mdRuns(it.runs)}`);
-        else if (it.style === "number") out.push(`${pad}${it.n ?? 1}. ${mdRuns(it.runs)}`);
-        else if (it.style === "todo") out.push(`${pad}- [${it.checked ? "x" : " "}] ${mdRuns(it.runs)}`);
-        else if (it.style === "quote") out.push(`> ${mdRuns(it.runs)}`, "");
+        if (it.style === "bullet") out.push(`${pad}- ${mdRuns(it.runs, notes)}`);
+        else if (it.style === "number") out.push(`${pad}${it.n ?? 1}. ${mdRuns(it.runs, notes)}`);
+        else if (it.style === "todo") out.push(`${pad}- [${it.checked ? "x" : " "}] ${mdRuns(it.runs, notes)}`);
+        else if (it.style === "quote") out.push(`> ${mdRuns(it.runs, notes)}`, "");
         else if (it.style === "code") out.push("```", plain(it.runs), "```", "");
-        else out.push(mdRuns(it.runs), "");
+        else out.push(mdRuns(it.runs, notes), "");
       }
     }
   }
+  if (notes.list.length) out.push("", ...notes.list.map((n, i) => `[^${i + 1}]: ${n}`));
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
 export function toText(m: Manuscript): string {
   const out: string[] = [];
+  const notes = new Notes();
+  const txt = (runs: Run[]) => runs.map((r) => r.text + (r.note ? `[${notes.add(r.note)}]` : "")).join("");
   if (m.options.titlePage) out.push(m.title.toUpperCase(), ...(m.author ? [`by ${m.author}`] : []), roundedWords(m.words), "", "");
   for (const it of m.items) {
     if (it.kind === "heading") out.push("", ...(it.label && it.label !== it.text ? [it.label.toUpperCase()] : []), it.text.toUpperCase(), "");
-    else if (it.kind === "subhead") out.push(plain(it.runs), "");
+    else if (it.kind === "subhead") out.push(txt(it.runs), "");
     else if (it.kind === "break") out.push(it.text.padStart(Math.floor((60 + it.text.length) / 2)), "");
     else if (it.kind === "divider") out.push("", "");
     else if (it.kind === "image") out.push(`[${it.caption || "Image"}]`, "");
@@ -81,9 +90,10 @@ export function toText(m: Manuscript): string {
     else if (it.kind === "para") {
       const pad = "  ".repeat(it.depth);
       const lead = it.style === "bullet" ? "- " : it.style === "number" ? `${it.n ?? 1}. ` : it.style === "todo" ? (it.checked ? "[x] " : "[ ] ") : "";
-      out.push(pad + lead + (m.options.indent && !it.first && it.style === "p" ? "    " : "") + plain(it.runs), ...(lead ? [] : [""]));
+      out.push(pad + lead + (m.options.indent && !it.first && it.style === "p" ? "    " : "") + txt(it.runs), ...(lead ? [] : [""]));
     }
   }
+  if (notes.list.length) out.push("", "NOTES", "", ...notes.list.map((n, i) => `${i + 1}. ${n}`));
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
@@ -97,9 +107,11 @@ function screenLine(e: ScreenElement, text: string) {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function htmlRuns(runs: Run[]): string {
+export function htmlRuns(runs: Run[], notes?: Notes): string {
   return runs
     .map((r) => {
+      const n = r.note && notes ? notes.add(r.note) : 0;
+      const sup = n ? `<sup class="fn"><a href="#fn-${n}" id="ref-${n}">${n}</a></sup>` : "";
       let t = esc(r.text);
       if (r.code) t = `<code>${t}</code>`;
       if (r.b) t = `<strong>${t}</strong>`;
@@ -107,7 +119,7 @@ export function htmlRuns(runs: Run[]): string {
       if (r.u) t = `<u>${t}</u>`;
       if (r.s) t = `<s>${t}</s>`;
       if (r.href && /^(https?:|mailto:)/i.test(r.href)) t = `<a href="${esc(r.href)}">${t}</a>`;
-      return t;
+      return t + sup;
     })
     .join("");
 }
@@ -115,6 +127,7 @@ export function htmlRuns(runs: Run[]): string {
 /** The items as HTML body markup (used by the HTML page and the ePub chapters). */
 export function htmlItems(items: Item[], titleOffset = 0, xhtml = false): string {
   const out: string[] = [];
+  const notes = new Notes();
   const open: string[] = [];
   const closeLists = (depth = -1) => {
     while (open.length > depth + 1) out.push(`</${open.pop()}>`);
@@ -130,7 +143,7 @@ export function htmlItems(items: Item[], titleOffset = 0, xhtml = false): string
         open.push(tag);
       }
       const box = it.style === "todo" ? (it.checked ? "&#9745; " : "&#9744; ") : "";
-      out.push(`<li>${box}${htmlRuns(it.runs)}</li>`);
+      out.push(`<li>${box}${htmlRuns(it.runs, notes)}</li>`);
       continue;
     }
     closeLists();
@@ -141,7 +154,7 @@ export function htmlItems(items: Item[], titleOffset = 0, xhtml = false): string
         break;
       }
       case "subhead":
-        out.push(`<h${Math.min(6, it.level + 1 + titleOffset)}>${htmlRuns(it.runs)}</h${Math.min(6, it.level + 1 + titleOffset)}>`);
+        out.push(`<h${Math.min(6, it.level + 1 + titleOffset)}>${htmlRuns(it.runs, notes)}</h${Math.min(6, it.level + 1 + titleOffset)}>`);
         break;
       case "break":
         out.push(`<p class="break">${esc(it.text)}</p>`);
@@ -156,12 +169,16 @@ export function htmlItems(items: Item[], titleOffset = 0, xhtml = false): string
         out.push(`<p class="sp-${it.element}">${esc(it.element === "parenthetical" && !it.text.startsWith("(") ? `(${it.text})` : it.text)}</p>`);
         break;
       case "para":
-        if (it.style === "quote") out.push(`<blockquote><p>${htmlRuns(it.runs)}</p></blockquote>`);
+        if (it.style === "quote") out.push(`<blockquote><p>${htmlRuns(it.runs, notes)}</p></blockquote>`);
         else if (it.style === "code") out.push(`<pre><code>${esc(plain(it.runs))}</code></pre>`);
-        else out.push(`<p${it.first ? ' class="first"' : ""}>${htmlRuns(it.runs)}</p>`);
+        else out.push(`<p${it.first ? ' class="first"' : ""}>${htmlRuns(it.runs, notes)}</p>`);
     }
   }
   closeLists();
+  if (notes.list.length)
+    out.push(
+      `<section class="notes"${xhtml ? ' epub:type="footnotes"' : ""}><ol>${notes.list.map((n, i) => `<li id="fn-${i + 1}"${xhtml ? ' epub:type="footnote"' : ""}>${esc(n)} <a href="#ref-${i + 1}">&#8617;</a></li>`).join("")}</ol></section>`,
+    );
   return out.join("\n");
 }
 
@@ -185,6 +202,7 @@ p.sp-parenthetical{margin-left:30%}
 p.sp-dialogue{margin:0 20% 0 22%}
 p.sp-transition{text-transform:uppercase;text-align:right}
 p[class^="sp-"]{text-indent:0}
+sup.fn a{text-decoration:none}section.notes{margin-top:3em;font-size:.85em;opacity:.85}
 @media print{h1.page,h2.page{page-break-before:always}}`;
 }
 
@@ -224,7 +242,7 @@ export function toFountain(m: Manuscript): string {
       else out.push(/^(INT|EXT)[. ]/i.test(t) || (t === t.toUpperCase() && /[A-Z]/.test(t)) ? `!${t}` : t, "");
     } else if (it.kind === "heading") out.push(`${"#".repeat(it.level)} ${it.text}`, "");
     else if (it.kind === "para" || it.kind === "subhead") {
-      const t = plain(it.runs).trim();
+      const t = it.runs.map((r) => r.text + (r.note ? ` [[${r.note}]]` : "")).join("").trim();
       if (t) out.push(t, "");
     } else if (it.kind === "break" || it.kind === "divider") out.push("===", "");
   }

@@ -35,6 +35,8 @@ describe("inline rich text", () => {
       { text: " link", marks: [{ type: "link" as const, value: "https://x.dev" }] },
       { text: "ed", marks: [{ type: "italic" as const }, { type: "link" as const, value: "https://x.dev" }] },
       { text: " red", marks: [{ type: "color" as const, value: "red" }] },
+      { text: "claim", marks: [{ type: "footnote" as const, value: "Smith 2020, p. 4" }] },
+      { text: " fix me", marks: [{ type: "comment" as const, value: "Too vague" }] },
     ];
     const inline = richTextToInline(rt);
     expect(inline.filter((i) => i.type === "link")).toHaveLength(1);
@@ -51,6 +53,12 @@ describe("blocks", () => {
     block({ id: "q", type: "quote", properties: { title: [{ text: "Quote" }] }, format: { color: "blue" } }),
     block({ id: "d", type: "divider" }),
     block({ id: "i", type: "image", properties: { source: "a.png", caption: [{ text: "cap" }] } }),
+    block({ id: "s1", type: "scene_heading", properties: { title: [{ text: "INT. KITCHEN - NIGHT" }] } }),
+    block({ id: "s2", type: "character", properties: { title: [{ text: "MARA" }] } }),
+    block({ id: "s3", type: "dialogue", properties: { title: [{ text: "Who's there?" }] } }),
+    block({ id: "s4", type: "parenthetical", properties: { title: [{ text: "whispering" }] } }),
+    block({ id: "s5", type: "transition", properties: { title: [{ text: "CUT TO:" }] } }),
+    block({ id: "s6", type: "action", properties: { title: [{ text: "A door creaks." }] } }),
   ];
 
   it.each(cases)("$type round-trips", (b) => {

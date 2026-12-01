@@ -90,6 +90,30 @@ describe("manuscript", () => {
   });
 });
 
+describe("footnotes", () => {
+  it("numbers footnotes in every writer and drops comments", async () => {
+    const { lumen, id } = await novel();
+    const src = (await lumen.writing.compileSource(id))!;
+    // Put a footnote and a comment on the first scene's first paragraph.
+    const first = [...src.blocks.values()].find((b) => b.type === "text" && JSON.stringify(b.properties.title).includes("dark"))!;
+    first.properties.title = [
+      { text: "It was a dark night", marks: [{ type: "footnote", value: "As in Bulwer-Lytton." }] },
+      { text: ".", marks: [{ type: "comment", value: "Cliché?" }] },
+    ];
+    const m = buildManuscript(src, options("thesis"));
+    expect(toMarkdown(m)).toMatch(/It was a dark night\[\^1\]\.[\s\S]*\[\^1\]: As in Bulwer-Lytton\./);
+    expect(toMarkdown(m)).not.toMatch(/Cliché/);
+    expect(toHtml(m)).toMatch(/<sup class="fn"><a href="#fn-1" id="ref-1">1<\/a><\/sup>/);
+    expect(toText(m)).toMatch(/dark night\[1\]\.[\s\S]*NOTES[\s\S]*1\. As in Bulwer-Lytton\./);
+    const files = unzipSync(await toDocx(m));
+    expect(strFromU8(files["word/footnotes.xml"]!)).toMatch(/As in Bulwer-Lytton/);
+    expect(strFromU8(files["word/document.xml"]!)).toMatch(/w:footnoteReference w:id="1"/);
+    const pdfmake = (await import("pdfmake")).default as unknown as PdfMakeLike & { setFonts(f: unknown): void };
+    pdfmake.setFonts(PDF_FONTS);
+    expect((await toPdf(m, pdfmake)).length).toBeGreaterThan(1000);
+  });
+});
+
 describe("screenplays", () => {
   it("writes Fountain and Final Draft from script text", async () => {
     const lumen = createLumen(nodeDriver());

@@ -135,6 +135,8 @@ export interface Run {
   s?: boolean;
   code?: boolean;
   href?: string;
+  /** A footnote on this run (comments are dropped at compile). */
+  note?: string;
 }
 
 export type ScreenElement = "scene" | "action" | "character" | "parenthetical" | "dialogue" | "transition";
@@ -177,6 +179,7 @@ export function runsOf(rt: RichText | undefined): Run[] {
       else if (m.type === "strike") r.s = true;
       else if (m.type === "code") r.code = true;
       else if (m.type === "link" && m.value) r.href = m.value;
+      else if (m.type === "footnote" && m.value) r.note = m.value;
     }
     return r;
   });
@@ -303,7 +306,17 @@ export const roundedWords = (n: number) => (n < 1000 ? `${n.toLocaleString("en-U
 
 export const plain = (runs: Run[]) => runs.map((r) => r.text).join("");
 
-export { toMarkdown, toText, toHtml, toFountain, toFdx } from "./text";
+/** Footnotes in the order they appear, numbered from 1, for writers that list them. */
+export class Notes {
+  readonly list: string[] = [];
+  /** Adds a note and returns its number. */
+  add(note: string) {
+    this.list.push(note);
+    return this.list.length;
+  }
+}
+
+export { toMarkdown, toText, toHtml, toFountain, toFdx, htmlItems, manuscriptCss } from "./text";
 export { toEpub } from "./epub";
 export { toDocx } from "./docx";
 export { toPdf, type PdfMakeLike } from "./pdf";

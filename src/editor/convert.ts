@@ -20,6 +20,8 @@ function stylesToMarks(styles: Styles<any>, href?: string): Mark[] {
     marks.push({ type: "color", value: styles.textColor });
   if (typeof styles.backgroundColor === "string" && styles.backgroundColor !== "default")
     marks.push({ type: "background", value: styles.backgroundColor });
+  for (const note of ["comment", "footnote"] as const)
+    if (typeof styles[note] === "string" && styles[note]) marks.push({ type: note, value: styles[note] as string });
   if (href) marks.push({ type: "link", value: href });
   return marks;
 }
@@ -43,6 +45,7 @@ function marksToStyles(marks: Mark[] = []): Styles<any> {
   for (const m of marks) {
     if (m.type === "color" && m.value) styles.textColor = m.value;
     else if (m.type === "background" && m.value) styles.backgroundColor = m.value;
+    else if (m.type === "comment" || m.type === "footnote") styles[m.type] = m.value ?? "";
     else if (m.type !== "link") styles[m.type] = true;
   }
   return styles as Styles<any>;
@@ -82,8 +85,19 @@ const FROM_EDITOR: Record<string, BlockType> = Object.fromEntries(
   Object.entries(TO_EDITOR).map(([lumen, editor]) => [editor, lumen as BlockType]),
 );
 
+/** Screenplay elements: one editor block ("script") whose element is a prop. */
+const SCRIPT_TYPES: Record<string, BlockType> = {
+  scene: "scene_heading",
+  action: "action",
+  character: "character",
+  parenthetical: "parenthetical",
+  dialogue: "dialogue",
+  transition: "transition",
+};
+const SCRIPT_ELEMENT_OF = Object.fromEntries(Object.entries(SCRIPT_TYPES).map(([e, t]) => [t, e])) as Partial<Record<BlockType, string>>;
+
 /** Block types the editor can show. Others (child pages, databases) stay out of the editor. */
-export const isEditorBlock = (type: BlockType) => type in TO_EDITOR || HEADING_TYPES.includes(type);
+export const isEditorBlock = (type: BlockType) => type in TO_EDITOR || HEADING_TYPES.includes(type) || type in SCRIPT_ELEMENT_OF;
 
 function formatToProps(format: BlockFormat): Record<string, string> {
   const props: Record<string, string> = {};
@@ -98,6 +112,12 @@ export function toEditorBlock(block: Block, byId: Map<string, Block>): PartialBl
   const p = block.properties;
   let type = TO_EDITOR[block.type] ?? "paragraph";
   let content: unknown = richTextToInline(p.title);
+
+  const element = SCRIPT_ELEMENT_OF[block.type];
+  if (element) {
+    type = "script";
+    props.element = element;
+  }
 
   const headingLevel = HEADING_TYPES.indexOf(block.type);
   if (headingLevel >= 0) {
@@ -152,6 +172,7 @@ export function fromEditorBlock(b: EditorBlock): BlockFields {
   const properties: BlockProperties = {};
 
   if (b.type === "heading") type = HEADING_TYPES[Math.min(Math.max(Number(props.level) || 1, 1), 3) - 1]!;
+  if ((b.type as string) === "script") type = SCRIPT_TYPES[String(props.element)] ?? "action";
 
   if (b.type === "codeBlock") {
     // Typed as a string, but handle inline content too in case BlockNote hands it back that way.

@@ -3,7 +3,7 @@
 // Courier font containers added), so this file loads nothing by itself.
 
 import type { Manuscript, Run } from "./index";
-import { plain, roundedWords } from "./index";
+import { Notes, plain, roundedWords } from "./index";
 
 /** The bit of pdfmake this uses. */
 export interface PdfMakeLike {
@@ -27,15 +27,19 @@ const safe = (s: string) =>
     .replace(/…/g, "...")
     .replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff–—€]/g, "?");
 
-function runs(rs: Run[]) {
-  return rs.map((r) => ({
-    text: safe(r.text),
-    bold: r.b,
-    italics: r.i,
-    decoration: r.u ? "underline" : r.s ? "lineThrough" : undefined,
-    ...(r.code ? { font: "Courier" } : {}),
-    ...(r.href ? { link: r.href, color: "#1a4f9c" } : {}),
-  }));
+function runs(rs: Run[], notes?: Notes) {
+  return rs.flatMap((r) => [
+    {
+      text: safe(r.text),
+      bold: r.b,
+      italics: r.i,
+      decoration: r.u ? "underline" : r.s ? "lineThrough" : undefined,
+      ...(r.code ? { font: "Courier" } : {}),
+      ...(r.href ? { link: r.href, color: "#1a4f9c" } : {}),
+    },
+    // A footnote: its number raised after the words, the note listed at the end.
+    ...(r.note && notes ? [{ text: String(notes.add(r.note)), sup: true, fontSize: 8 }] : []),
+  ]);
 }
 
 export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8Array> {
@@ -47,6 +51,7 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
   const pageSize = PAGE[o.page];
   const pageHeight = typeof pageSize === "string" ? 842 : pageSize.height;
   const content: Record<string, unknown>[] = [];
+  const notes = new Notes();
   const surname = m.author.trim().split(/\s+/).pop() ?? "";
 
   if (o.titlePage) {
@@ -74,7 +79,7 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
         });
         break;
       case "subhead":
-        content.push({ text: runs(it.runs), bold: true, fontSize: it.level === 2 ? 13 : 12, margin: [0, 12, 0, 6] });
+        content.push({ text: runs(it.runs, notes), bold: true, fontSize: it.level === 2 ? 13 : 12, margin: [0, 12, 0, 6] });
         break;
       case "break":
         content.push({ text: safe(it.text), alignment: "center", margin: [0, 6, 0, 6] });
@@ -103,14 +108,18 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
       }
       case "para": {
         const ind = it.depth * 18;
-        if (it.style === "bullet") content.push({ ul: [{ text: runs(it.runs) }], margin: [ind, 0, 0, 2] });
-        else if (it.style === "number") content.push({ ol: [{ text: runs(it.runs) }], start: it.n ?? 1, margin: [ind, 0, 0, 2] });
-        else if (it.style === "todo") content.push({ text: [{ text: it.checked ? "[x] " : "[ ] " }, ...runs(it.runs)], margin: [ind, 0, 0, 2] });
-        else if (it.style === "quote") content.push({ text: runs(it.runs), italics: true, margin: [36, 4, 36, 4] });
+        if (it.style === "bullet") content.push({ ul: [{ text: runs(it.runs, notes) }], margin: [ind, 0, 0, 2] });
+        else if (it.style === "number") content.push({ ol: [{ text: runs(it.runs, notes) }], start: it.n ?? 1, margin: [ind, 0, 0, 2] });
+        else if (it.style === "todo") content.push({ text: [{ text: it.checked ? "[x] " : "[ ] " }, ...runs(it.runs, notes)], margin: [ind, 0, 0, 2] });
+        else if (it.style === "quote") content.push({ text: runs(it.runs, notes), italics: true, margin: [36, 4, 36, 4] });
         else if (it.style === "code") content.push({ text: safe(plain(it.runs)), font: "Courier", fontSize: 10, margin: [0, 4, 0, 4], preserveLeadingSpaces: true });
-        else content.push({ text: runs(it.runs), leadingIndent: o.indent && !it.first ? 36 : 0, margin: [0, 0, 0, o.indent ? 0 : 8] });
+        else content.push({ text: runs(it.runs, notes), leadingIndent: o.indent && !it.first ? 36 : 0, margin: [0, 0, 0, o.indent ? 0 : 8] });
       }
     }
+  }
+  if (notes.list.length) {
+    content.push({ text: "Notes", fontSize: 14, alignment: "center", pageBreak: "before", margin: [0, 24, 0, 18] });
+    content.push({ ol: notes.list.map((n) => ({ text: safe(n), fontSize: 10, margin: [0, 0, 0, 4] })), lineHeight: 1.2 });
   }
 
   const doc = {
