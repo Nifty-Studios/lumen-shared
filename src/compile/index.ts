@@ -9,6 +9,7 @@ import type { Block } from "../schema/client";
 import { plainText } from "../text";
 import { countWords } from "../writing";
 import type { StoredTable } from "../editor/convert";
+import { byAuthor, citeInText, CITE_STYLES, reference, type CiteStyle, type Source } from "../writing/cite";
 
 // ---- source ------------------------------------------------------------------------------------
 
@@ -29,6 +30,8 @@ export interface CompileSource {
   draft: SourceNode[];
   /** Every block in the project by id (the documents' text). */
   blocks: Map<string, Block>;
+  /** Sources the text can cite. */
+  sources?: Source[] | undefined;
 }
 
 // ---- options -----------------------------------------------------------------------------------
@@ -64,6 +67,8 @@ export interface CompileOptions {
   footer?: string | undefined;
   /** Number the pages (in the footer, unless the footer already has {page}). */
   pageNumbers?: boolean | undefined;
+  /** How citations and the reference list are written (default APA). */
+  citations?: CiteStyle | undefined;
 }
 
 export interface Preset {
@@ -148,6 +153,8 @@ export interface Run {
   /** A font family and a size in points, when the writer chose them. */
   font?: string;
   size?: number;
+  /** A citation: "key" or "key|page" (its text is replaced by the formatted citation). */
+  cite?: string;
 }
 
 export type ScreenElement = "scene" | "action" | "character" | "parenthetical" | "dialogue" | "transition";
@@ -197,6 +204,7 @@ export function runsOf(rt: RichText | undefined): Run[] {
       else if (m.type === "footnote" && m.value) r.note = m.value;
       else if (m.type === "font" && m.value && m.value !== "Default") r.font = m.value;
       else if (m.type === "size" && Number(m.value) > 0) r.size = Number(m.value);
+      else if (m.type === "cite" && m.value) r.cite = m.value;
     }
     return r;
   });
@@ -324,6 +332,39 @@ export function buildManuscript(source: CompileSource, options: CompileOptions):
   };
   visit(source.draft, 0);
 
+  // Citations: each becomes its formatted text, and the sources cited make the reference list.
+  const style = options.citations ?? "apa";
+  const byKey = new Map((source.sources ?? []).map((s) => [s.key, s]));
+  const cited = new Set<string>();
+  const formatRuns = (runs: Run[]) => {
+    for (const r of runs) {
+      if (!r.cite) continue;
+      const [key = "", page = ""] = r.cite.split("|");
+      cited.add(key);
+      r.text = citeInText(byKey.get(key), style, page);
+    }
+  };
+  for (const it of items) {
+    if (it.kind === "para" || it.kind === "subhead") formatRuns(it.runs);
+    else if (it.kind === "table") for (const row of it.rows) for (const c of row.cells) formatRuns(c.runs);
+  }
+  const list = [...cited].flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])).sort(byAuthor);
+  if (list.length) {
+    items.push({ kind: "heading", level: 1, text: CITE_STYLES.find((c) => c.id === style)!.heading, pageBreak: options.chapterBreak });
+    for (const s of list)
+      items.push({
+        kind: "para",
+        style: "p",
+        depth: 0,
+        first: true,
+        // *Asterisks* in a reference mark the italic part (a title or journal).
+        runs: reference(s, style)
+          .split("*")
+          .map((text, i): Run => (i % 2 ? { text, i: true } : { text }))
+          .filter((r) => r.text),
+      });
+  }
+
   // Paragraphs right after a heading or a break aren't indented.
   let after = true;
   for (const it of items) {
@@ -423,5 +464,6 @@ export class Notes {
 export { toMarkdown, toText, toHtml, toFountain, toFdx, htmlItems, manuscriptCss } from "./text";
 export { toEpub } from "./epub";
 export { parseFountain, type FountainScript } from "./fountain";
+export { CITE_STYLES, citeInText, parseBibtex, reference, type CiteStyle, type Source } from "../writing/cite";
 export { toDocx } from "./docx";
 export { toPdf, type PdfMakeLike } from "./pdf";

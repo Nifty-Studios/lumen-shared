@@ -48,8 +48,8 @@ export const BLOCK_TYPES = [
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
-/** `comment` and `footnote` carry their note in `value`; `font` a font family, `size` a size in pt. */
-export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background" | "comment" | "footnote" | "font" | "size";
+/** `comment` and `footnote` carry their note in `value`; `font` a font family, `size` a size in pt; `cite` a source key ("key|page"). */
+export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background" | "comment" | "footnote" | "font" | "size" | "cite";
 
 // Type aliases (not interfaces) so they stay assignable to Json.
 export type Mark = {

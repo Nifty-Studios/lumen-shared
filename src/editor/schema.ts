@@ -193,6 +193,20 @@ export const sizeStyle = createStyleSpec(
   },
 );
 
+/** A citation: the words shown stand for a source (value "key" or "key|page"), formatted at compile. */
+export const citeStyle = createStyleSpec(
+  { type: "cite", propSchema: "string" },
+  {
+    render(value) {
+      const dom = document.createElement("span");
+      dom.className = "lumen-cite";
+      dom.dataset.cite = value ?? "";
+      dom.title = `Cites ${(value ?? "").replace("|", ", p. ")}`;
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
 /** A table of contents: the document's headings, kept up to date, each a link to its heading. */
 export const createTocBlockSpec = createBlockSpec(
   { type: "toc" as const, propSchema: {}, content: "none" as const },
@@ -262,7 +276,7 @@ export const lumenSchema = BlockNoteSchema.create({
     pageBreak: createPageBreakBlockSpec(),
     toc: createTocBlockSpec(),
   },
-  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle, font: fontStyle, size: sizeStyle },
+  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle, font: fontStyle, size: sizeStyle, cite: citeStyle },
 });
 
 export type LumenEditorSchema = typeof lumenSchema;

@@ -20,7 +20,7 @@ function stylesToMarks(styles: Styles<any>, href?: string): Mark[] {
     marks.push({ type: "color", value: styles.textColor });
   if (typeof styles.backgroundColor === "string" && styles.backgroundColor !== "default")
     marks.push({ type: "background", value: styles.backgroundColor });
-  for (const note of ["comment", "footnote", "font", "size"] as const)
+  for (const note of ["comment", "footnote", "font", "size", "cite"] as const)
     if (typeof styles[note] === "string" && styles[note]) marks.push({ type: note, value: styles[note] as string });
   if (href) marks.push({ type: "link", value: href });
   return marks;
@@ -45,7 +45,7 @@ function marksToStyles(marks: Mark[] = []): Styles<any> {
   for (const m of marks) {
     if (m.type === "color" && m.value) styles.textColor = m.value;
     else if (m.type === "background" && m.value) styles.backgroundColor = m.value;
-    else if (m.type === "comment" || m.type === "footnote" || m.type === "font" || m.type === "size") styles[m.type] = m.value ?? "";
+    else if (m.type === "comment" || m.type === "footnote" || m.type === "font" || m.type === "size" || m.type === "cite") styles[m.type] = m.value ?? "";
     else if (m.type !== "link") styles[m.type] = true;
   }
   return styles as Styles<any>;

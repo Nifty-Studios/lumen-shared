@@ -33,6 +33,7 @@ import {
 } from "../writing";
 import type { CompileSource, SourceNode } from "../compile";
 import { parseFountain } from "../compile/fountain";
+import { byAuthor, emptySource, parseBibtex, type Source } from "../writing/cite";
 import type { LocalStore } from "./store";
 import { editorDoc, pageTitle, type Workspace } from "./workspace";
 
@@ -241,6 +242,44 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
     }
   }
 
+  const isSource = (b: Block) => b.type === "page" && b.alive && !!b.properties.source && typeof b.properties.source === "object";
+  const toSourceRecord = (b: Block): Source => ({ ...emptySource(), ...(b.properties.source as unknown as Source) });
+
+  async function sourcesOf(projectId: string): Promise<(Source & { id: string })[]> {
+    const blocks = await projectBlocks(projectId);
+    return [...blocks.values()]
+      .filter(isSource)
+      .map((b) => ({ ...toSourceRecord(b), id: b.id }))
+      .sort(byAuthor);
+  }
+
+  async function saveSource(projectId: string, source: Source, pageId?: string): Promise<string> {
+    const title = `${source.authors[0]?.split(",")[0] ?? "Untitled"}${source.year ? ` (${source.year})` : ""}: ${source.title || "Untitled"}`;
+    if (pageId) {
+      await write([
+        {
+          table: "block",
+          id: pageId,
+          changes: [
+            { path: ["properties", "source"], value: source as unknown as Json },
+            { path: ["properties", "title"], value: richText(title) },
+            { path: ["last_edited_time"], value: Date.now() },
+          ],
+        },
+      ]);
+      return pageId;
+    }
+    const b = await binder(projectId);
+    const research = b?.roots.research;
+    if (!b || !research) throw new Error("This project has no Research folder.");
+    const folder = research.children.find((c) => c.folder && /^sources$/i.test(c.title));
+    const s = await spaceOf(b.project.spaceId);
+    const folderId = folder?.id ?? (await addNode(s, research.id, { title: "Sources", folder: true, icon: "library" }));
+    const id = await addNode(s, folderId, { title, include: false });
+    await write([{ table: "block", id, changes: [{ path: ["properties", "source"], value: source as unknown as Json }] }]);
+    return id;
+  }
+
   /** Freezes the document as it is now. */
   async function takeSnapshot(docId: string, name = ""): Promise<string> {
     const page = await workspace.getBlock(docId);
@@ -287,7 +326,8 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
         const page = blocks.get(n.id);
         return page ? [{ id: n.id, title: n.title, folder: n.folder, include: n.details.include, page, children: n.children.flatMap(toSource) }] : [];
       };
-      return { title: b.project.title, kind: b.project.meta.kind, draft: (b.roots.draft?.children ?? []).flatMap(toSource), blocks };
+      const sources = [...blocks.values()].filter(isSource).map(toSourceRecord);
+      return { title: b.project.title, kind: b.project.meta.kind, draft: (b.roots.draft?.children ?? []).flatMap(toSource), blocks, sources };
     },
 
     /**
@@ -332,6 +372,27 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
         ]);
       }
       return id;
+    },
+
+    // ---- sources (citations) -----------------------------------------------------------
+
+    /** The project's sources: pages anywhere in it carrying `properties.source`. */
+    sources: (projectId: string) => sourcesOf(projectId),
+
+    /** Adds a source (in Research › Sources, made if needed) or updates one; returns its page id. */
+    saveSource,
+
+    /** Adds every entry of a .bib file that isn't there yet (by key). Returns how many were added. */
+    async importBibtex(projectId: string, text: string): Promise<number> {
+      const have = new Set((await sourcesOf(projectId)).map((x) => x.key));
+      let added = 0;
+      for (const src of parseBibtex(text)) {
+        if (have.has(src.key)) continue;
+        await saveSource(projectId, src);
+        have.add(src.key);
+        added++;
+      }
+      return added;
     },
 
     /** Is this page a project (format.project)? */
