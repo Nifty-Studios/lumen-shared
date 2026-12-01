@@ -5,6 +5,7 @@ import {
   BlockNoteSchema,
   createBlockSpec,
   createHeadingBlockSpec,
+  createPageBreakBlockSpec,
   createStyleSpec,
   defaultBlockSpecs,
   defaultProps,
@@ -159,6 +160,89 @@ export const footnoteStyle = createStyleSpec(
   },
 );
 
+// ---- Word-style documents ------------------------------------------------------------------
+
+/** Fonts offered in the editor (all ship with Windows and have close stand-ins elsewhere). */
+export const FONT_CHOICES = ["Default", "Fraunces", "Georgia", "Times New Roman", "Arial", "Calibri", "Cambria", "Garamond", "Courier New", "Verdana"] as const;
+/** Text sizes in points, as Word offers them. */
+export const SIZE_CHOICES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72] as const;
+
+/** A font family on some words (the value is the family name). */
+export const fontStyle = createStyleSpec(
+  { type: "font", propSchema: "string" },
+  {
+    render(value) {
+      const dom = document.createElement("span");
+      dom.style.fontFamily = `"${value}"`;
+      dom.dataset.font = value ?? "";
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
+/** A text size on some words, in points (12pt reads as 16px). */
+export const sizeStyle = createStyleSpec(
+  { type: "size", propSchema: "string" },
+  {
+    render(value) {
+      const dom = document.createElement("span");
+      dom.style.fontSize = `${(Number(value) || 12) * (4 / 3)}px`;
+      dom.dataset.size = value ?? "";
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
+/** A table of contents: the document's headings, kept up to date, each a link to its heading. */
+export const createTocBlockSpec = createBlockSpec(
+  { type: "toc" as const, propSchema: {}, content: "none" as const },
+  {
+    render(_block, editor) {
+      const dom = document.createElement("nav");
+      dom.className = "lumen-toc";
+      dom.contentEditable = "false";
+      const draw = () => {
+        const items: { id: string; level: number; text: string }[] = [];
+        // Loosely typed: this block's editor type only knows itself.
+        const walk = (blocks: { id: string; type: string; props: unknown; content?: unknown; children: unknown[] }[]) => {
+          for (const b of blocks) {
+            if (b.type === "heading" && Array.isArray(b.content))
+              items.push({ id: b.id, level: Number((b.props as { level?: number }).level ?? 1), text: (b.content as { text?: string }[]).map((c) => c.text ?? "").join("") });
+            walk(b.children as never);
+          }
+        };
+        walk(editor.document as never);
+        dom.replaceChildren();
+        const title = document.createElement("div");
+        title.className = "lumen-toc-title";
+        title.textContent = "Contents";
+        dom.append(title);
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.className = "lumen-toc-empty";
+          empty.textContent = "Headings you add show up here.";
+          dom.append(empty);
+        }
+        for (const it of items) {
+          const a = document.createElement("a");
+          a.className = `lumen-toc-item level-${it.level}`;
+          a.textContent = it.text || "Untitled heading";
+          a.href = "#";
+          a.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            editor.setTextCursorPosition(it.id, "start");
+            editor.domElement?.querySelector(`[data-id="${it.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+          dom.append(a);
+        }
+      };
+      draw();
+      const off = editor.onChange(draw);
+      return { dom, destroy: () => off?.() };
+    },
+  },
+);
+
 export const lumenSchema = BlockNoteSchema.create({
   blockSpecs: {
     paragraph: defaultBlockSpecs.paragraph,
@@ -174,8 +258,11 @@ export const lumenSchema = BlockNoteSchema.create({
     image: defaultBlockSpecs.image,
     callout: createCalloutBlockSpec(),
     script: createScriptBlockSpec(),
+    table: defaultBlockSpecs.table,
+    pageBreak: createPageBreakBlockSpec(),
+    toc: createTocBlockSpec(),
   },
-  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle },
+  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle, font: fontStyle, size: sizeStyle },
 });
 
 export type LumenEditorSchema = typeof lumenSchema;

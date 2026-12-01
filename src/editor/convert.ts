@@ -20,7 +20,7 @@ function stylesToMarks(styles: Styles<any>, href?: string): Mark[] {
     marks.push({ type: "color", value: styles.textColor });
   if (typeof styles.backgroundColor === "string" && styles.backgroundColor !== "default")
     marks.push({ type: "background", value: styles.backgroundColor });
-  for (const note of ["comment", "footnote"] as const)
+  for (const note of ["comment", "footnote", "font", "size"] as const)
     if (typeof styles[note] === "string" && styles[note]) marks.push({ type: note, value: styles[note] as string });
   if (href) marks.push({ type: "link", value: href });
   return marks;
@@ -45,7 +45,7 @@ function marksToStyles(marks: Mark[] = []): Styles<any> {
   for (const m of marks) {
     if (m.type === "color" && m.value) styles.textColor = m.value;
     else if (m.type === "background" && m.value) styles.backgroundColor = m.value;
-    else if (m.type === "comment" || m.type === "footnote") styles[m.type] = m.value ?? "";
+    else if (m.type === "comment" || m.type === "footnote" || m.type === "font" || m.type === "size") styles[m.type] = m.value ?? "";
     else if (m.type !== "link") styles[m.type] = true;
   }
   return styles as Styles<any>;
@@ -64,6 +64,76 @@ export function richTextToInline(rt: RichText | undefined): InlineContent {
   return out;
 }
 
+// ---- tables -----------------------------------------------------------------
+
+/** A table as stored: rows of cells, each cell rich text with optional span and colors. */
+export interface StoredTable {
+  widths: (number | null)[];
+  header_rows?: number;
+  header_cols?: number;
+  rows: { cells: StoredCell[] }[];
+}
+export interface StoredCell {
+  text: RichText;
+  colspan?: number;
+  rowspan?: number;
+  background?: string;
+  color?: string;
+  align?: string;
+}
+
+type EditorCell = { type: "tableCell"; props?: Record<string, unknown>; content?: InlineContent };
+type EditorTable = { type: "tableContent"; columnWidths?: (number | undefined)[]; headerRows?: number; headerCols?: number; rows: { cells: (InlineContent | EditorCell)[] }[] };
+
+export function tableFromEditor(t: EditorTable | undefined): StoredTable {
+  if (!t?.rows) return { widths: [], rows: [] };
+  const out: StoredTable = {
+    widths: (t.columnWidths ?? []).map((w) => (typeof w === "number" ? w : null)),
+    rows: t.rows.map((r) => ({
+      cells: r.cells.map((c) => {
+        if (Array.isArray(c)) return { text: inlineToRichText(c) };
+        const p = c.props ?? {};
+        const cell: StoredCell = { text: inlineToRichText(c.content) };
+        if (Number(p.colspan) > 1) cell.colspan = Number(p.colspan);
+        if (Number(p.rowspan) > 1) cell.rowspan = Number(p.rowspan);
+        if (typeof p.backgroundColor === "string" && p.backgroundColor !== "default") cell.background = p.backgroundColor;
+        if (typeof p.textColor === "string" && p.textColor !== "default") cell.color = p.textColor;
+        if (typeof p.textAlignment === "string" && p.textAlignment !== "left") cell.align = p.textAlignment;
+        return cell;
+      }),
+    })),
+  };
+  if (t.headerRows) out.header_rows = t.headerRows;
+  if (t.headerCols) out.header_cols = t.headerCols;
+  return out;
+}
+
+export function tableToEditor(t: StoredTable | undefined): EditorTable {
+  const rows = t?.rows?.length ? t.rows : [{ cells: [{ text: [] }, { text: [] }] }, { cells: [{ text: [] }, { text: [] }] }];
+  return {
+    type: "tableContent",
+    columnWidths: (t?.widths ?? []).map((w) => w ?? undefined),
+    ...(t?.header_rows ? { headerRows: t.header_rows } : {}),
+    ...(t?.header_cols ? { headerCols: t.header_cols } : {}),
+    rows: rows.map((r) => ({
+      cells: r.cells.map((c) => ({
+        type: "tableCell" as const,
+        props: {
+          colspan: c.colspan ?? 1,
+          rowspan: c.rowspan ?? 1,
+          backgroundColor: c.background ?? "default",
+          textColor: c.color ?? "default",
+          textAlignment: c.align ?? "left",
+        },
+        content: richTextToInline(c.text),
+      })),
+    })),
+  };
+}
+
+/** A table's words (for search and word counts), tab between cells, line per row. */
+export const tablePlainText = (t: StoredTable | undefined) => (t?.rows ?? []).map((r) => r.cells.map((c) => plainText(c.text)).join("\t")).join("\n");
+
 // ---- blocks -----------------------------------------------------------------
 
 const HEADING_TYPES: BlockType[] = ["header", "sub_header", "sub_sub_header"];
@@ -79,6 +149,9 @@ const TO_EDITOR: Partial<Record<BlockType, string>> = {
   divider: "divider",
   image: "image",
   callout: "callout",
+  table: "table",
+  page_break: "pageBreak",
+  toc: "toc",
 };
 
 const FROM_EDITOR: Record<string, BlockType> = Object.fromEntries(
@@ -143,6 +216,13 @@ export function toEditorBlock(block: Block, byId: Map<string, Block>): PartialBl
     case "callout":
       props.icon = resolveIcon(block.format.callout_icon, "lightbulb").name;
       break;
+    case "table":
+      content = tableToEditor(p.table as StoredTable | undefined);
+      break;
+    case "page_break":
+    case "toc":
+      content = undefined;
+      break;
   }
 
   const children = block.content
@@ -179,6 +259,9 @@ export function fromEditorBlock(b: EditorBlock): BlockFields {
     const content = b.content as unknown as string | InlineContent | undefined;
     properties.title = richText(typeof content === "string" ? content : plainText(inlineToRichText(content)));
     properties.language = String(props.language ?? "text");
+  } else if ((b.type as string) === "table") {
+    properties.table = tableFromEditor(b.content as unknown as EditorTable) as unknown as BlockProperties["table"];
+    properties.title = richText(tablePlainText(properties.table as unknown as StoredTable));
   } else if (b.type === "image") {
     properties.source = String(props.url ?? "");
     properties.caption = richText(String(props.caption ?? ""));

@@ -37,6 +37,7 @@ describe("inline rich text", () => {
       { text: " red", marks: [{ type: "color" as const, value: "red" }] },
       { text: "claim", marks: [{ type: "footnote" as const, value: "Smith 2020, p. 4" }] },
       { text: " fix me", marks: [{ type: "comment" as const, value: "Too vague" }] },
+      { text: "Big", marks: [{ type: "font" as const, value: "Georgia" }, { type: "size" as const, value: "24" }] },
     ];
     const inline = richTextToInline(rt);
     expect(inline.filter((i) => i.type === "link")).toHaveLength(1);
@@ -59,6 +60,16 @@ describe("blocks", () => {
     block({ id: "s4", type: "parenthetical", properties: { title: [{ text: "whispering" }] } }),
     block({ id: "s5", type: "transition", properties: { title: [{ text: "CUT TO:" }] } }),
     block({ id: "s6", type: "action", properties: { title: [{ text: "A door creaks." }] } }),
+    block({ id: "pb", type: "page_break" }),
+    block({ id: "toc", type: "toc" }),
+    block({
+      id: "tb",
+      type: "table",
+      properties: {
+        table: { widths: [120, null], header_rows: 1, rows: [{ cells: [{ text: [{ text: "Name" }] }, { text: [{ text: "Words" }], align: "right" }] }, { cells: [{ text: [{ text: "Chapter 1" }] }, { text: [{ text: "3,200" }], background: "yellow" }] }] },
+        title: [{ text: "Name\tWords\nChapter 1\t3,200" }],
+      },
+    }),
   ];
 
   it.each(cases)("$type round-trips", (b) => {

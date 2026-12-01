@@ -16,22 +16,35 @@ import {
   PageBreak,
   PageNumber,
   Paragraph,
+  ShadingType,
+  Table,
+  TableCell,
+  TableOfContents,
+  TableRow,
   TextRun,
+  WidthType,
   type IParagraphOptions,
   type ParagraphChild,
 } from "docx";
 import type { Manuscript, Run } from "./index";
-import { plain, roundedWords } from "./index";
+import { PAGE_SIZES, plain, roundedWords } from "./index";
 
 const TWIP = 1440; // per inch
-const PAGE = { letter: { w: 8.5, h: 11 }, a4: { w: 8.27, h: 11.69 }, "6x9": { w: 6, h: 9 } };
+
+/** Lumen's color names as Word fills. */
+const FILL: Record<string, string> = { gray: "EDEDEB", brown: "F4EEEE", red: "FBE4E4", orange: "FBEDE0", yellow: "FBF3DB", green: "EDF3EC", blue: "E7F3F8", purple: "F4F0F7", pink: "F9F1F5" };
+
+/** Header or footer text with {page} as the page number. */
+function withPage(text: string, font: string): TextRun[] {
+  return text.split("{page}").flatMap((part, i) => [...(i ? [new TextRun({ children: [PageNumber.CURRENT], font, size: 20 })] : []), ...(part ? [new TextRun({ text: part, font, size: 20 })] : [])]);
+}
 
 /** Footnotes for the document, numbered as they're met. */
 type Footnotes = Record<number, { children: Paragraph[] }>;
 
 function runs(rs: Run[], font: string, notes?: Footnotes): ParagraphChild[] {
   return rs.flatMap((r) => {
-    const t = new TextRun({ text: r.text, font: r.code ? "Courier New" : font, ...(r.b ? { bold: true } : {}), ...(r.i ? { italics: true } : {}), ...(r.u ? { underline: {} } : {}), ...(r.s ? { strike: true } : {}) });
+    const t = new TextRun({ text: r.text, font: r.code ? "Courier New" : (r.font ?? font), ...(r.size ? { size: Math.round(r.size * 2) } : {}), ...(r.b ? { bold: true } : {}), ...(r.i ? { italics: true } : {}), ...(r.u ? { underline: {} } : {}), ...(r.s ? { strike: true } : {}) });
     const out: ParagraphChild[] = [r.href ? new ExternalHyperlink({ link: r.href, children: [new TextRun({ text: r.text, style: "Hyperlink", font })] }) : t];
     if (r.note && notes) {
       const n = Object.keys(notes).length + 1;
@@ -55,8 +68,8 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
   const o = m.options;
   const font = o.font === "mono" ? "Courier New" : "Times New Roman";
   const line = Math.round(240 * o.lineHeight);
-  const size = PAGE[o.page];
-  const body: Paragraph[] = [];
+  const size = PAGE_SIZES[o.page];
+  const body: (Paragraph | Table | TableOfContents)[] = [];
   const notes: Footnotes = {};
   const surname = m.author.trim().split(/\s+/).pop() ?? "";
   const manuscript = o.titlePage && o.lineHeight >= 2;
@@ -108,6 +121,46 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
       case "divider":
         body.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { line }, children: [new TextRun({ text: "", font })] }));
         break;
+      case "pagebreak":
+        body.push(new Paragraph({ children: [new PageBreak()] }));
+        break;
+      case "toc":
+        // Word fills this in from the headings (it offers to when the file opens).
+        body.push(new TableOfContents("Contents", { hyperlink: true, headingStyleRange: "1-3" }));
+        break;
+      case "table": {
+        if (!it.rows.length) break;
+        const cols = Math.max(...it.rows.map((r) => r.cells.reduce((n, c) => n + (c.colspan ?? 1), 0)));
+        body.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: it.rows.map(
+              (r, ri) =>
+                new TableRow({
+                  tableHeader: ri < it.headerRows,
+                  children: r.cells.map(
+                    (c) =>
+                      new TableCell({
+                        ...(c.colspan ? { columnSpan: c.colspan } : {}),
+                        ...(c.rowspan ? { rowSpan: c.rowspan } : {}),
+                        width: { size: Math.round(100 / cols) * (c.colspan ?? 1), type: WidthType.PERCENTAGE },
+                        ...(c.background && FILL[c.background.replace(/_background$/, "")] ? { shading: { type: ShadingType.CLEAR, fill: FILL[c.background.replace(/_background$/, "")]!, color: "auto" } } : {}),
+                        margins: { top: 60, bottom: 60, left: 100, right: 100 },
+                        children: [
+                          new Paragraph({
+                            alignment: c.align === "center" ? AlignmentType.CENTER : c.align === "right" ? AlignmentType.RIGHT : AlignmentType.LEFT,
+                            children: runs(ri < it.headerRows ? c.runs.map((x) => ({ ...x, b: true })) : c.runs, font, notes),
+                          }),
+                        ],
+                      }),
+                  ),
+                }),
+            ),
+          }),
+        );
+        body.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+        break;
+      }
       case "image": {
         const img = dataUrlBytes(it.src);
         if (img)
@@ -141,6 +194,8 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
   const headerText = manuscript ? `${surname} / ${m.title.toUpperCase().slice(0, 40)} / ` : "";
   const doc = new Document({
     creator: m.author || "Lumen",
+    // Refreshes a table of contents when the document opens.
+    features: { updateFields: m.items.some((i) => i.kind === "toc") },
     footnotes: notes,
     title: m.title,
     styles: {
@@ -163,11 +218,29 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
       {
         properties: {
           titlePage: o.titlePage,
-          page: { size: { width: Math.round(size.w * TWIP), height: Math.round(size.h * TWIP) }, margin: o.page === "6x9" ? { top: 1080, bottom: 1080, left: 1080, right: 900 } : { top: TWIP, bottom: TWIP, left: TWIP, right: TWIP } },
+          page: {
+            size: { width: Math.round(size.w * TWIP), height: Math.round(size.h * TWIP) },
+            margin: o.margins
+              ? { top: Math.round(o.margins.top * TWIP), bottom: Math.round(o.margins.bottom * TWIP), left: Math.round(o.margins.left * TWIP), right: Math.round(o.margins.right * TWIP) }
+              : o.page === "6x9"
+                ? { top: 1080, bottom: 1080, left: 1080, right: 900 }
+                : { top: TWIP, bottom: TWIP, left: TWIP, right: TWIP },
+          },
         },
         ...(manuscript
           ? { headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: headerText, font }), new TextRun({ children: [PageNumber.CURRENT], font })] })] }) } }
-          : { footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font, size: 20 })] })] }) } }),
+          : {
+              ...(o.header ? { headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: withPage(o.header, font) })] }) } } : {}),
+              ...(o.footer || o.pageNumbers !== false
+                ? {
+                    footers: {
+                      default: new Footer({
+                        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: withPage(o.footer ? (o.pageNumbers && !o.footer.includes("{page}") ? `${o.footer}   {page}` : o.footer) : "{page}", font) })],
+                      }),
+                    },
+                  }
+                : {}),
+            }),
         children: body,
       },
     ],

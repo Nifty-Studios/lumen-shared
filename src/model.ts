@@ -41,11 +41,15 @@ export const BLOCK_TYPES = [
   "parenthetical",
   "dialogue",
   "transition",
+  // v2.0: Word-style documents (properties.table holds the rows; see editor/convert.ts)
+  "table",
+  "page_break",
+  "toc",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
-/** `comment` and `footnote` carry their note in `value`. */
-export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background" | "comment" | "footnote";
+/** `comment` and `footnote` carry their note in `value`; `font` a font family, `size` a size in pt. */
+export type MarkType = "bold" | "italic" | "underline" | "strike" | "code" | "link" | "color" | "background" | "comment" | "footnote" | "font" | "size";
 
 // Type aliases (not interfaces) so they stay assignable to Json.
 export type Mark = {

@@ -8,6 +8,7 @@ import type { RichText } from "../model";
 import type { Block } from "../schema/client";
 import { plainText } from "../text";
 import { countWords } from "../writing";
+import type { StoredTable } from "../editor/convert";
 
 // ---- source ------------------------------------------------------------------------------------
 
@@ -53,9 +54,16 @@ export interface CompileOptions {
   lineHeight: number;
   /** Indent the first line of each paragraph (except after a heading or break). */
   indent: boolean;
-  page: "letter" | "a4" | "6x9";
+  page: "letter" | "a4" | "6x9" | "a5" | "legal";
   /** Leave out documents whose "include" is off. */
   onlyIncluded: boolean;
+  /** Margins in inches (default 1"). */
+  margins?: { top: number; right: number; bottom: number; left: number } | undefined;
+  /** Text at the top and bottom of every page ("{page}" becomes the page number). */
+  header?: string | undefined;
+  footer?: string | undefined;
+  /** Number the pages (in the footer, unless the footer already has {page}). */
+  pageNumbers?: boolean | undefined;
 }
 
 export interface Preset {
@@ -137,6 +145,9 @@ export interface Run {
   href?: string;
   /** A footnote on this run (comments are dropped at compile). */
   note?: string;
+  /** A font family and a size in points, when the writer chose them. */
+  font?: string;
+  size?: number;
 }
 
 export type ScreenElement = "scene" | "action" | "character" | "parenthetical" | "dialogue" | "transition";
@@ -148,6 +159,10 @@ export type Item =
   | { kind: "subhead"; level: 2 | 3; runs: Run[] }
   | { kind: "image"; src: string; caption: string }
   | { kind: "divider" }
+  | { kind: "table"; rows: { cells: { runs: Run[]; colspan?: number; rowspan?: number; align?: string; background?: string }[] }[]; headerRows: number }
+  | { kind: "pagebreak" }
+  /** A table of contents, filled from the headings by each writer. */
+  | { kind: "toc" }
   | { kind: "screen"; element: ScreenElement; text: string };
 
 export interface Manuscript {
@@ -180,6 +195,8 @@ export function runsOf(rt: RichText | undefined): Run[] {
       else if (m.type === "code") r.code = true;
       else if (m.type === "link" && m.value) r.href = m.value;
       else if (m.type === "footnote" && m.value) r.note = m.value;
+      else if (m.type === "font" && m.value && m.value !== "Default") r.font = m.value;
+      else if (m.type === "size" && Number(m.value) > 0) r.size = Number(m.value);
     }
     return r;
   });
@@ -214,6 +231,28 @@ function docItems(page: Block, blocks: Map<string, Block>, screenplay: boolean):
         continue;
       } else if (b.type === "divider") {
         out.push({ kind: "divider" });
+        first = true;
+      } else if (b.type === "page_break") {
+        out.push({ kind: "pagebreak" });
+        first = true;
+      } else if (b.type === "toc") {
+        out.push({ kind: "toc" });
+        first = true;
+      } else if (b.type === "table") {
+        const t = b.properties.table as unknown as StoredTable | undefined;
+        out.push({
+          kind: "table",
+          headerRows: t?.header_rows ?? 0,
+          rows: (t?.rows ?? []).map((r) => ({
+            cells: r.cells.map((c) => ({
+              runs: runsOf(c.text),
+              ...(c.colspan ? { colspan: c.colspan } : {}),
+              ...(c.rowspan ? { rowspan: c.rowspan } : {}),
+              ...(c.align ? { align: c.align } : {}),
+              ...(c.background ? { background: c.background } : {}),
+            })),
+          })),
+        });
         first = true;
       } else if (b.type === "image") {
         const src = typeof b.properties.source === "string" ? b.properties.source : "";
@@ -303,6 +342,69 @@ export function buildManuscript(source: CompileSource, options: CompileOptions):
 
 /** "about 80,000 words": a submission rounds to the nearest hundred (thousand above 10,000 isn't needed). */
 export const roundedWords = (n: number) => (n < 1000 ? `${n.toLocaleString("en-US")} words` : `about ${(Math.round(n / 100) * 100).toLocaleString("en-US")} words`);
+
+/** One page (a Word-style document) as a compile source: its own blocks, no binder. */
+export function pageSource(page: Block, blocks: Map<string, Block>): CompileSource {
+  return { title: plainText(page.properties.title) || "Untitled", kind: "article", draft: [{ id: page.id, title: plainText(page.properties.title), folder: false, include: true, page, children: [] }], blocks };
+}
+
+/** Page layout as stored on a page (format.layout), for the editor's page view and exports. */
+export interface PageLayout {
+  size: CompileOptions["page"];
+  margins: { top: number; right: number; bottom: number; left: number };
+  header: string;
+  footer: string;
+  pageNumbers: boolean;
+  /** Line spacing: 1, 1.15, 1.5, 2. */
+  lineHeight: number;
+  font: string;
+  fontSize: number;
+}
+
+export const DEFAULT_LAYOUT: PageLayout = { size: "a4", margins: { top: 1, right: 1, bottom: 1, left: 1 }, header: "", footer: "", pageNumbers: true, lineHeight: 1.15, font: "Default", fontSize: 12 };
+
+export function readLayout(format: Record<string, unknown>): PageLayout | undefined {
+  const l = format.layout as Partial<PageLayout> | undefined;
+  if (!l || typeof l !== "object") return undefined;
+  return { ...DEFAULT_LAYOUT, ...l, margins: { ...DEFAULT_LAYOUT.margins, ...(l.margins ?? {}) } };
+}
+
+/** Export options for a single page, from its layout. */
+export function pageOptions(title: string, author: string, layout: PageLayout = DEFAULT_LAYOUT): CompileOptions {
+  return {
+    title,
+    author,
+    titlePage: false,
+    docTitles: false,
+    separator: "",
+    numbering: "none",
+    chapterBreak: false,
+    font: layout.font === "Courier New" ? "mono" : "serif",
+    lineHeight: layout.lineHeight,
+    indent: false,
+    page: layout.size,
+    onlyIncluded: true,
+    margins: layout.margins,
+    header: layout.header,
+    footer: layout.footer,
+    pageNumbers: layout.pageNumbers,
+  };
+}
+
+/** Page sizes in inches. */
+export const PAGE_SIZES: Record<CompileOptions["page"], { w: number; h: number; name: string }> = {
+  a4: { w: 8.27, h: 11.69, name: "A4" },
+  letter: { w: 8.5, h: 11, name: "Letter" },
+  legal: { w: 8.5, h: 14, name: "Legal" },
+  a5: { w: 5.83, h: 8.27, name: "A5" },
+  "6x9": { w: 6, h: 9, name: "6 × 9 in" },
+};
+
+/** The headings, for writers that build a table of contents themselves. */
+export const tocEntries = (items: Item[]) =>
+  items.flatMap((i, n) =>
+    i.kind === "heading" ? [{ n, level: i.level, text: i.label && i.label !== i.text ? `${i.label}: ${i.text}` : i.text }] : i.kind === "subhead" ? [{ n, level: i.level, text: plain(i.runs) }] : [],
+  );
 
 export const plain = (runs: Run[]) => runs.map((r) => r.text).join("");
 

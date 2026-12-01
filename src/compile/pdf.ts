@@ -3,7 +3,7 @@
 // Courier font containers added), so this file loads nothing by itself.
 
 import type { Manuscript, Run } from "./index";
-import { Notes, plain, roundedWords } from "./index";
+import { Notes, PAGE_SIZES, plain, roundedWords } from "./index";
 
 /** The bit of pdfmake this uses. */
 export interface PdfMakeLike {
@@ -11,13 +11,23 @@ export interface PdfMakeLike {
 }
 
 const PT = 72;
-const PAGE = { letter: { width: 8.5 * PT, height: 11 * PT }, a4: "A4", "6x9": { width: 6 * PT, height: 9 * PT } } as const;
 
 /** Standard fonts as pdfmake names them (see pdfmake/build/standard-fonts). */
 export const PDF_FONTS = {
   Times: { normal: "Times-Roman", bold: "Times-Bold", italics: "Times-Italic", bolditalics: "Times-BoldItalic" },
   Courier: { normal: "Courier", bold: "Courier-Bold", italics: "Courier-Oblique", bolditalics: "Courier-BoldOblique" },
+  Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" },
 };
+
+const SANS = /arial|calibri|verdana|helvetica|segoe|inter|roboto|tahoma|trebuchet/i;
+const MONO = /courier|mono|consolas|cascadia/i;
+/** The standard PDF font closest to a chosen font family. */
+export const pdfFont = (family: string | undefined, fallback: string) => (!family ? fallback : MONO.test(family) ? "Courier" : SANS.test(family) ? "Helvetica" : "Times");
+
+const FILL: Record<string, string> = { gray: "#EDEDEB", brown: "#F4EEEE", red: "#FBE4E4", orange: "#FBEDE0", yellow: "#FBF3DB", green: "#EDF3EC", blue: "#E7F3F8", purple: "#F4F0F7", pink: "#F9F1F5" };
+
+/** Header or footer text with {page} filled in. */
+const fillPage = (text: string, page: number, pages: number) => text.replaceAll("{page}", String(page)).replaceAll("{pages}", String(pages));
 
 // Standard fonts only cover Windows-1252; anything else would print as nothing.
 const safe = (s: string) =>
@@ -27,10 +37,12 @@ const safe = (s: string) =>
     .replace(/…/g, "...")
     .replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff–—€]/g, "?");
 
-function runs(rs: Run[], notes?: Notes) {
+function runs(rs: Run[], notes?: Notes, base = "Times") {
   return rs.flatMap((r) => [
     {
       text: safe(r.text),
+      ...(r.font ? { font: pdfFont(r.font, base) } : {}),
+      ...(r.size ? { fontSize: r.size } : {}),
       bold: r.b,
       italics: r.i,
       decoration: r.u ? "underline" : r.s ? "lineThrough" : undefined,
@@ -45,11 +57,13 @@ function runs(rs: Run[], notes?: Notes) {
 export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8Array> {
   const o = m.options;
   const font = o.font === "mono" ? "Courier" : "Times";
+  const sz = PAGE_SIZES[o.page];
   const size = 12;
   const lineHeight = o.lineHeight * (font === "Courier" ? 1 : 1.15);
   const manuscript = o.titlePage && o.lineHeight >= 2;
-  const pageSize = PAGE[o.page];
-  const pageHeight = typeof pageSize === "string" ? 842 : pageSize.height;
+  // An object, never [w, h]: pdfmake 0.3 crashes laying out headers with an array size.
+  const pageSize = { width: Math.round(sz.w * PT), height: Math.round(sz.h * PT) };
+  const pageHeight = pageSize.height;
   const content: Record<string, unknown>[] = [];
   const notes = new Notes();
   const surname = m.author.trim().split(/\s+/).pop() ?? "";
@@ -70,7 +84,7 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
         content.push({
           stack: [
             ...(it.label && it.label !== it.text ? [{ text: safe(it.label).toUpperCase(), fontSize: 10, characterSpacing: 1.5, margin: [0, 0, 0, 6] }] : []),
-            { text: safe(it.text), fontSize: manuscript ? size : [20, 16, 14][it.level - 1], bold: !manuscript && it.level > 1 },
+            { text: safe(it.text), fontSize: manuscript ? size : [20, 16, 14][it.level - 1], bold: !manuscript && it.level > 1, tocItem: true, tocMargin: [(it.level - 1) * 14, 0, 0, 2] },
           ],
           alignment: "center",
           pageBreak: it.pageBreak ? "before" : undefined,
@@ -79,7 +93,7 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
         });
         break;
       case "subhead":
-        content.push({ text: runs(it.runs, notes), bold: true, fontSize: it.level === 2 ? 13 : 12, margin: [0, 12, 0, 6] });
+        content.push({ text: runs(it.runs, notes, font), bold: true, fontSize: it.level === 2 ? 16 : 13, margin: [0, 12, 0, 6], tocItem: true, tocMargin: [(it.level - 1) * 14, 0, 0, 2] });
         break;
       case "break":
         content.push({ text: safe(it.text), alignment: "center", margin: [0, 6, 0, 6] });
@@ -87,6 +101,35 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
       case "divider":
         content.push({ text: " ", margin: [0, 6, 0, 6] });
         break;
+      case "pagebreak":
+        content.push({ text: "", pageBreak: "after" });
+        break;
+      case "toc":
+        content.push({ toc: { title: { text: "Contents", fontSize: 14, bold: true, margin: [0, 0, 0, 10] }, numberStyle: { fontSize: 10 } }, margin: [0, 0, 0, 16] });
+        break;
+      case "table": {
+        if (!it.rows.length) break;
+        const cols = Math.max(...it.rows.map((r) => r.cells.reduce((n, c) => n + (c.colspan ?? 1), 0)));
+        const body = it.rows.map((r, ri) => {
+          const row: Record<string, unknown>[] = [];
+          for (const c of r.cells) {
+            row.push({
+              text: runs(c.runs, notes, font),
+              bold: ri < it.headerRows,
+              alignment: c.align === "center" ? "center" : c.align === "right" ? "right" : "left",
+              ...(c.colspan ? { colSpan: c.colspan } : {}),
+              ...(c.rowspan ? { rowSpan: c.rowspan } : {}),
+              ...(c.background && FILL[c.background.replace(/_background$/, "")] ? { fillColor: FILL[c.background.replace(/_background$/, "")] } : {}),
+            });
+            // pdfmake wants a placeholder for each spanned column.
+            for (let k = 1; k < (c.colspan ?? 1); k++) row.push({});
+          }
+          while (row.length < cols) row.push({ text: "" });
+          return row;
+        });
+        content.push({ table: { headerRows: it.headerRows, widths: Array(cols).fill("*"), body }, layout: "lightHorizontalLines", margin: [0, 6, 0, 10], lineHeight: 1.15 });
+        break;
+      }
       case "image":
         if (/^data:image\/(png|jpe?g);base64,/.test(it.src)) content.push({ image: it.src, fit: [360, 300], alignment: "center", margin: [0, 8, 0, 4] });
         if (it.caption) content.push({ text: safe(it.caption), italics: true, alignment: "center", fontSize: 10, margin: [0, 0, 0, 8] });
@@ -108,12 +151,12 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
       }
       case "para": {
         const ind = it.depth * 18;
-        if (it.style === "bullet") content.push({ ul: [{ text: runs(it.runs, notes) }], margin: [ind, 0, 0, 2] });
-        else if (it.style === "number") content.push({ ol: [{ text: runs(it.runs, notes) }], start: it.n ?? 1, margin: [ind, 0, 0, 2] });
-        else if (it.style === "todo") content.push({ text: [{ text: it.checked ? "[x] " : "[ ] " }, ...runs(it.runs, notes)], margin: [ind, 0, 0, 2] });
-        else if (it.style === "quote") content.push({ text: runs(it.runs, notes), italics: true, margin: [36, 4, 36, 4] });
+        if (it.style === "bullet") content.push({ ul: [{ text: runs(it.runs, notes, font) }], margin: [ind, 0, 0, 2] });
+        else if (it.style === "number") content.push({ ol: [{ text: runs(it.runs, notes, font) }], start: it.n ?? 1, margin: [ind, 0, 0, 2] });
+        else if (it.style === "todo") content.push({ text: [{ text: it.checked ? "[x] " : "[ ] " }, ...runs(it.runs, notes, font)], margin: [ind, 0, 0, 2] });
+        else if (it.style === "quote") content.push({ text: runs(it.runs, notes, font), italics: true, margin: [36, 4, 36, 4] });
         else if (it.style === "code") content.push({ text: safe(plain(it.runs)), font: "Courier", fontSize: 10, margin: [0, 4, 0, 4], preserveLeadingSpaces: true });
-        else content.push({ text: runs(it.runs, notes), leadingIndent: o.indent && !it.first ? 36 : 0, margin: [0, 0, 0, o.indent ? 0 : 8] });
+        else content.push({ text: runs(it.runs, notes, font), leadingIndent: o.indent && !it.first ? 36 : 0, margin: [0, 0, 0, o.indent ? 0 : 8] });
       }
     }
   }
@@ -124,17 +167,26 @@ export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8A
 
   const doc = {
     pageSize,
-    pageMargins: o.page === "6x9" ? [54, 54, 45, 54] : [PT, PT, PT, PT],
+    pageMargins: o.margins
+      ? [o.margins.left * PT, o.margins.top * PT, o.margins.right * PT, o.margins.bottom * PT]
+      : o.page === "6x9"
+        ? [54, 54, 45, 54]
+        : [PT, PT, PT, PT],
     info: { title: m.title, author: m.author, creator: "Lumen" },
     defaultStyle: { font, fontSize: size, lineHeight },
     content,
     header: manuscript
-      ? (page: number) => (page > 1 ? { text: safe(`
-
-${surname} / ${m.title.toUpperCase().slice(0, 40)} / ${page - 1}       `), alignment: "right", fontSize: size, font, lineHeight: 1 } : null)
-      : undefined,
-    footer: manuscript ? undefined : (page: number) => (page > 1 || !o.titlePage ? { text: `
-${page}`, alignment: "center", fontSize: 9, lineHeight: 1 } : { text: "" }),
+      ? (page: number) => (page > 1 ? { text: safe(`\n\n${surname} / ${m.title.toUpperCase().slice(0, 40)} / ${page - 1}       `), alignment: "right", fontSize: size, font, lineHeight: 1 } : { text: "" })
+      : o.header
+        ? (page: number, pages: number) => ({ text: safe(`\n\n${fillPage(o.header!, page, pages)}`), alignment: "center", fontSize: 9, color: "#555555", lineHeight: 1 })
+        : undefined,
+    footer: manuscript
+      ? undefined
+      : (page: number, pages: number) => {
+          if (o.titlePage && page === 1) return { text: "" };
+          const text = o.footer ? (o.pageNumbers && !o.footer.includes("{page}") ? `${o.footer}   {page}` : o.footer) : o.pageNumbers === false ? "" : "{page}";
+          return { text: safe(`\n${fillPage(text, page, pages)}`), alignment: "center", fontSize: 9, color: "#555555", lineHeight: 1 };
+        },
     // Margins inside page headers trip pdfmake 0.3.15, so header text is pushed down with newlines.
     // Keep a heading with what follows.
     pageBreakBefore: (node: { headlineLevel?: number; startPosition: { top: number } }, following: unknown[]) => !!node.headlineLevel && following.length === 0,
