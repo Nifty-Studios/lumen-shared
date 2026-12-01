@@ -82,7 +82,15 @@ function changesFor(input: EventInput): FieldChange[] {
   return out;
 }
 
-export function createCalendar(store: LocalStore, workspace: Workspace, settings: SettingsApi, profile: ProfileApi, account: AccountApi) {
+export function createCalendar(
+  store: LocalStore,
+  workspace: Workspace,
+  settings: SettingsApi,
+  profile: ProfileApi,
+  account: AccountApi,
+  /** Other things with a day (tasks), shown and reminded like events; their ids say where they're from ("task:…"). */
+  extra: () => Promise<CalendarEvent[]> = async () => [],
+) {
   const { db, write } = store;
 
   /** Your own events, in every workspace you can open on this device. */
@@ -106,7 +114,7 @@ export function createCalendar(store: LocalStore, workspace: Workspace, settings
 
   /** Stored events plus holidays and the birthday, for a range of days. */
   async function eventsAround(from: string, to: string) {
-    return [...(await storedEvents()), ...builtins(from, to)];
+    return [...(await storedEvents()), ...(await extra().catch(() => [])), ...builtins(from, to)];
   }
 
   return {

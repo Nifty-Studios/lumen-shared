@@ -136,15 +136,20 @@ export const dictionaryChangeSchema = z.object({
 });
 
 // --- profile ---
-//   GET /profile -> Profile    POST /profile {birthday} -> Profile
+//   GET /profile -> Profile    POST /profile {birthday?, modes?} -> Profile (fields left out stay as they are)
 
 /** "MM-DD", or "YYYY-MM-DD" with the year; null = not given. */
 const birthday = z
   .string()
   .regex(/^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
   .nullable();
-export const profileSchema = z.object({ birthday });
+/** What the person uses Lumen for (the first-run question); null = not answered yet. */
+export const modesSchema = z.object({ tasks: z.boolean(), notes: z.boolean(), writing: z.boolean() });
+export type Modes = z.infer<typeof modesSchema>;
+export const profileSchema = z.object({ birthday, modes: modesSchema.nullable().optional() });
 export type Profile = z.infer<typeof profileSchema>;
+export const profileChangeSchema = z.object({ birthday: birthday.optional(), modes: modesSchema.nullable().optional() });
+export type ProfileChange = z.infer<typeof profileChangeSchema>;
 
 /** Server -> client over the live socket. */
 export type LiveMessage = { type: "ops" } | { type: "access" } | { type: "inbox" } | { type: "friends" } | { type: "dictionary" } | { type: "profile" } | { type: "ping" };

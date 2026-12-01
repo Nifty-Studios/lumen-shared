@@ -10,6 +10,9 @@ import { createInbox } from "./inbox";
 import { createWhatsNew } from "./whatsnew";
 import { createCalendar } from "./calendar";
 import { createProfile } from "./profile";
+import { createTasks } from "./tasks";
+import { createWriting } from "./writing";
+import { taskEvents } from "../tasks";
 import { createDb, type SqlDriver } from "./driver";
 import { migrate } from "./migrate";
 import { createSettings } from "./settings";
@@ -32,6 +35,8 @@ export * from "./workspace";
 export * from "./whatsnew";
 export * from "./calendar";
 export * from "./profile";
+export * from "./tasks";
+export * from "./writing";
 export type { ImportSummary } from "../import/notion";
 
 /** Something worth telling the person about, e.g. a page shared with them. */
@@ -76,7 +81,11 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
   const whatsNew = createWhatsNew(db);
   const dictionary = createDictionary(db, account);
   const profile = createProfile(db, account);
-  const calendar = createCalendar(store, workspace, settings, profile, account);
+  const tasks = createTasks(store, workspace);
+  const calendar = createCalendar(store, workspace, settings, profile, account, async () =>
+    profile.modes()?.tasks === false ? [] : taskEvents((await tasks.load()).tasks),
+  );
+  const writing = createWriting(store, workspace);
   const friendListeners = new Set<() => void>();
   const rejectedListeners = new Set<(opIds: string[]) => void>();
   const noticeListeners = new Set<(n: Notice) => void>();
@@ -229,8 +238,12 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     dictionary,
     /** Events, holidays, the birthday, reminders and the special day's celebration. */
     calendar,
-    /** The birthday (on the account, cached here). */
+    /** The birthday and what Lumen is used for (on the account, cached here). */
     profile,
+    /** Task lists and tasks (Inbox, quick add, repeats, to-dos from notes). */
+    tasks,
+    /** Writing projects: binder, document details, snapshots, word counts and goals. */
+    writing,
     /** Fetches notifications now (e.g. when the inbox opens). */
     refreshInbox: () => refreshInbox().catch(() => {}),
     /** The friend list changed somewhere (a request came in or was answered). */

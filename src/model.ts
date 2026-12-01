@@ -29,6 +29,11 @@ export const BLOCK_TYPES = [
   "collection_view",
   // v1.3: a calendar event, directly in its workspace (see client/calendar.ts)
   "event",
+  // v2.0: tasks (see client/tasks.ts). A list sits directly in its workspace; tasks inside it.
+  "task_list",
+  "task",
+  // v2.0: a frozen copy of a writing document (see client/writing.ts), never in `content`.
+  "snapshot",
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 

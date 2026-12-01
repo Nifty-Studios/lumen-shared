@@ -17,7 +17,9 @@
     "./export": "./src/export/markdown.ts",
     "./spell": "./src/spell/index.ts",
     "./calendar": "./src/calendar/index.ts",
-    "./scenes": "./src/scenes/index.ts"
+    "./scenes": "./src/scenes/index.ts",
+    "./tasks": "./src/tasks/index.ts",
+    "./writing": "./src/writing/index.ts"
   },
   "files": [
     "src",

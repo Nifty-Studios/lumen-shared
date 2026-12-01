@@ -32,6 +32,13 @@ const UI = [
   // calendar
   "cake", "cake-slice", "balloon", "chevron-left", "calendar-days", "calendar-plus", "calendar-heart", "calendar-clock",
   "bell-ring", "repeat", "egg", "ghost", "tree-pine", "candy-cane", "sparkle", "clover", "ribbon", "drama",
+  // 2.0: the shell, tasks and the writing studio
+  "circle", "circle-check-big", "calendar-range", "calendar-check", "sun-medium", "hash", "tag", "flag", "list-filter",
+  "clapperboard", "list-tree", "book-text", "layout-grid", "table-2", "columns-2", "panel-right",
+  "maximize-2", "minimize-2", "file-clock", "goal", "chart-column", "file-plus", "folder-plus", "folder-open",
+  "corner-down-right", "arrow-right", "printer", "quote", "highlighter", "message-square", "scroll-text",
+  "rows-3", "gallery-vertical", "sticky-note", "camera", "square-split-horizontal", "focus", "trending-up",
+  "ellipsis-vertical", "move", "arrow-up-down", "file-output",
 ];
 
 /** Offered in the page icon picker, in picker order. */

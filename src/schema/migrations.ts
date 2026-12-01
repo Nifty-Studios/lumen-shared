@@ -86,5 +86,11 @@ export const serverMigrations: Migration[] = [
     "statements": [
       "ALTER TABLE `users` ADD `birthday` text;"
     ]
+  },
+  {
+    "tag": "0005_abnormal_scourge",
+    "statements": [
+      "ALTER TABLE `users` ADD `modes` text;"
+    ]
   }
 ];

@@ -16,6 +16,7 @@ import {
   type LumenNotification,
   type Me,
   type Person,
+  type ProfileChange,
   type User,
 } from "../account";
 import { meta } from "../schema/client";
@@ -234,9 +235,10 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     changeDictionary: (change: { add?: string[]; remove?: string[]; define?: { word: string; meaning: string }[] }) =>
       authed("/dictionary", { method: "POST", body: JSON.stringify(change), schema: dictionarySchema }),
 
-    // The profile: just the birthday for now (see profile.ts).
+    // The profile: the birthday and what Lumen is used for (see profile.ts).
     profile: () => authed("/profile", { schema: profileSchema }),
-    setProfile: (profile: { birthday: string | null }) => authed("/profile", { method: "POST", body: JSON.stringify(profile), schema: profileSchema }),
+    /** Fields left out stay as they are. */
+    setProfile: (profile: ProfileChange) => authed("/profile", { method: "POST", body: JSON.stringify(profile), schema: profileSchema }),
 
     // AI connection links (MCP): each is a private URL to paste into Claude or another assistant.
     aiLinks: () => authed<{ links: { id: string; created_at: number; last_used_at: number }[] }>("/auth/ai-links").then((r) => r.links),

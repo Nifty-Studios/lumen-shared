@@ -36,6 +36,13 @@
       "when": 1793713194114,
       "tag": "0004_dry_arachne",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796117302541,
+      "tag": "0005_abnormal_scourge",
+      "breakpoints": true
     }
   ]
 }

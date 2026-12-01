@@ -1,6 +1,6 @@
 // Workspace queries and edits on top of a LocalStore. Every edit goes through store.write.
 
-import { and, asc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, notInArray, or, sql } from "drizzle-orm";
 import type { Block as EditorBlock, PartialBlock } from "@blocknote/core";
 import { strongerRole, type PageRole, type Role, type SpaceRole } from "../account";
 import { uuidv7 } from "../ids";
@@ -303,7 +303,7 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
     return b;
   }
 
-  /** Alive, non-page descendants of a page, i.e. what the editor shows. */
+  /** Alive, non-page descendants of a page, i.e. what the editor shows (snapshots aren't). */
   async function loadPageBlocks(pageId: string): Promise<Map<string, Block>> {
     const out = new Map<string, Block>();
     let frontier = [pageId];
@@ -311,7 +311,7 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
       const rows = await db
         .select()
         .from(block)
-        .where(and(inArray(block.parent_id, frontier), eq(block.alive, true), ne(block.type, "page")));
+        .where(and(inArray(block.parent_id, frontier), eq(block.alive, true), notInArray(block.type, ["page", "snapshot"])));
       frontier = [];
       for (const r of rows) {
         if (out.has(r.id)) continue;
@@ -434,9 +434,10 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
 
   /**
    * Moves a page under another page or group (`to`), or to the top of its workspace (`null`),
-   * at the end of the list there. Refuses to move a page into itself or across workspaces.
+   * placed before the `index`-th page there (default: at the end). Moving within the same
+   * parent reorders. Refuses to move a page into itself or across workspaces.
    */
-  async function movePage(id: string, to: string | null): Promise<void> {
+  async function movePage(id: string, to: string | null, index?: number): Promise<void> {
     const page = await getBlock(id);
     if (!page) return;
     const target = to ? await getBlock(to) : undefined;
@@ -445,22 +446,39 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
     for (let cur = target; cur; cur = cur.parent_table === "block" ? await getBlock(cur.parent_id) : undefined)
       if (cur.id === id) throw new Error("A page can't go inside itself.");
     const from = page.parent_table === "block" ? page.parent_id : null;
-    if (from === (to ?? null)) return;
+    const same = from === (to ?? null);
+    if (same && index === undefined) return;
 
     const [home] = await db.select().from(space).where(eq(space.id, page.space_id));
     const now = Date.now();
     const writes: RecordWrite[] = [];
-    if (from) {
-      const old = await getBlock(from);
-      if (old) writes.push({ table: "block", id: old.id, changes: fields({ content: old.content.filter((c) => c !== id), last_edited_time: now }) });
-    } else if (home) writes.push({ table: "space", id: home.id, changes: fields({ pages: home.pages.filter((p) => p !== id), last_edited_time: now }) });
-    if (target) writes.push({ table: "block", id: target.id, changes: fields({ content: [...target.content.filter((c) => c !== id), id], last_edited_time: now }) });
-    else if (home) writes.push({ table: "space", id: home.id, changes: fields({ pages: [...home.pages.filter((p) => p !== id), id], last_edited_time: now }) });
-    writes.push({
-      table: "block",
-      id,
-      changes: fields({ parent_id: target ? target.id : page.space_id, parent_table: target ? "block" : "space", last_edited_time: now }),
-    });
+    // `index` counts pages only (what the person sees); other blocks keep their places.
+    const place = (list: string[], isPage: (id: string) => boolean) => {
+      const rest = list.filter((c) => c !== id);
+      const pages = rest.filter(isPage);
+      if (index === undefined || index >= pages.length) return [...rest, id];
+      const before = pages[Math.max(0, index)]!;
+      const at = rest.indexOf(before);
+      return [...rest.slice(0, at), id, ...rest.slice(at)];
+    };
+    if (!same) {
+      if (from) {
+        const old = await getBlock(from);
+        if (old) writes.push({ table: "block", id: old.id, changes: fields({ content: old.content.filter((c) => c !== id), last_edited_time: now }) });
+      } else if (home) writes.push({ table: "space", id: home.id, changes: fields({ pages: home.pages.filter((p) => p !== id), last_edited_time: now }) });
+    }
+    if (target) {
+      const kids = new Set(
+        (await db.select({ id: block.id }).from(block).where(and(eq(block.parent_id, target.id), eq(block.type, "page")))).map((r) => r.id),
+      );
+      writes.push({ table: "block", id: target.id, changes: fields({ content: place(target.content, (c) => kids.has(c)), last_edited_time: now }) });
+    } else if (home) writes.push({ table: "space", id: home.id, changes: fields({ pages: place(home.pages, () => true), last_edited_time: now }) });
+    if (!same)
+      writes.push({
+        table: "block",
+        id,
+        changes: fields({ parent_id: target ? target.id : page.space_id, parent_table: target ? "block" : "space", last_edited_time: now }),
+      });
     await write(writes);
   }
 

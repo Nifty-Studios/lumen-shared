@@ -34,6 +34,8 @@ export const users = sqliteTable("users", {
   created_at: integer().notNull(),
   /** "MM-DD" or "YYYY-MM-DD" (see account.ts profileSchema); null = not given. */
   birthday: text(),
+  /** {tasks, notes, writing} (see account.ts modesSchema); null = not asked yet. */
+  modes: text({ mode: "json" }).$type<{ tasks: boolean; notes: boolean; writing: boolean }>(),
 });
 
 export const sessions = sqliteTable(
