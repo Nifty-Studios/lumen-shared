@@ -31,6 +31,7 @@ import {
   type ProjectTarget,
   type TemplateNode,
 } from "../writing";
+import type { CompileSource, SourceNode } from "../compile";
 import type { LocalStore } from "./store";
 import { editorDoc, pageTitle, type Workspace } from "./workspace";
 
@@ -79,6 +80,9 @@ export interface Snapshot {
 }
 
 const BASELINE = "writing_baseline";
+
+/** Where a moved page goes among its new siblings (see Workspace.movePage). */
+export type Position = number | { before: string } | { after: string };
 
 /** The text of a page's own blocks (not its sub-pages), one line per block. */
 export function pageText(page: Block, blocks: Map<string, Block>): string {
@@ -270,6 +274,18 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
     projectOf,
     binder,
 
+    /** The Draft with every document's blocks, for compile (see ../compile). */
+    async compileSource(projectId: string): Promise<CompileSource | undefined> {
+      const b = await binder(projectId);
+      if (!b) return undefined;
+      const blocks = await projectBlocks(projectId);
+      const toSource = (n: BinderNode): SourceNode[] => {
+        const page = blocks.get(n.id);
+        return page ? [{ id: n.id, title: n.title, folder: n.folder, include: n.details.include, page, children: n.children.flatMap(toSource) }] : [];
+      };
+      return { title: b.project.title, kind: b.project.meta.kind, draft: (b.roots.draft?.children ?? []).flatMap(toSource), blocks };
+    },
+
     /** Is this page a project (format.project)? */
     isProject: (page: Pick<Block, "format">) => !!readProject(page.format),
 
@@ -295,21 +311,21 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
       return id;
     },
 
-    /** Adds a document or folder under `parentId`, at `index` among its pages (default: the end). */
-    async addDocument(parentId: string, input: { title?: string; folder?: boolean } = {}, index?: number): Promise<string> {
+    /** Adds a document or folder under `parentId`, placed by `at` (see movePage; default: the end). */
+    async addDocument(parentId: string, input: { title?: string; folder?: boolean } = {}, at?: Position): Promise<string> {
       const parent = await workspace.getBlock(parentId);
       if (!parent) throw new Error("That folder is gone.");
       const s = await spaceOf(parent.space_id);
       const id = await addNode(s, parentId, { title: input.title ?? (input.folder ? "New folder" : "Untitled"), folder: !!input.folder });
-      if (index !== undefined) await workspace.movePage(id, parentId, index);
+      if (at !== undefined) await workspace.movePage(id, parentId, at);
       return id;
     },
 
-    /** Moves a binder node under another (`index` among its pages; default the end). Roots don't move. */
-    async moveNode(id: string, to: string, index?: number) {
+    /** Moves a binder node under another, placed by `at` (see movePage; default the end). Roots don't move. */
+    async moveNode(id: string, to: string, at?: Position) {
       const b = await workspace.getBlock(id);
       if (!b || b.format.binder_root) return;
-      await workspace.movePage(id, to, index);
+      await workspace.movePage(id, to, at);
     },
 
     setFolder: (id: string, folder: boolean) => write([{ table: "block", id, changes: [{ path: ["format", "folder"], value: folder }, touch()] }]),

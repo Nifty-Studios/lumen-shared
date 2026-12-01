@@ -65,6 +65,26 @@ async function device() {
 const allOps = async (l: Lumen): Promise<Op[]> =>
   (await l.db.select().from(ops)).map((r) => ({ id: r.id, table: r.table_name, record_id: r.record_id, path: r.path, value: r.value, hlc: r.hlc, device_id: r.device_id }) as Op);
 
+describe("moving pages", () => {
+  it("places a page before or after a sibling, ignoring trashed pages for numbers", async () => {
+    const lumen = await device();
+    const space = await lumen.getSpace();
+    const a = await lumen.createPage(space!, null);
+    const gone = await lumen.createPage((await lumen.getSpace())!, null);
+    const b = await lumen.createPage((await lumen.getSpace())!, null);
+    await lumen.setPageAlive(gone, false);
+    const welcome = (await lumen.getSpace())!.pages[0]!;
+    await lumen.movePage(b, null, { before: a });
+    expect((await lumen.getSpace())!.pages).toEqual([welcome, b, a, gone]);
+    await lumen.movePage(welcome, null, { after: a });
+    expect((await lumen.getSpace())!.pages).toEqual([b, a, welcome, gone]);
+    // 1 = before the second alive page; the trashed one isn't counted.
+    await lumen.movePage(gone, null, { before: a });
+    await lumen.movePage(b, null, 1);
+    expect((await lumen.getSpace())!.pages).toEqual([gone, a, b, welcome]);
+  });
+});
+
 describe("writing client", () => {
   it("makes a project from a template, with a binder of roots, folders and documents", async () => {
     const lumen = await device();
@@ -104,7 +124,7 @@ describe("writing client", () => {
     expect(b.roots.draft!.children.map((c) => c.id)).toEqual([zeroth, first, second]);
     expect(b.draftWords).toBe(5);
 
-    await lumen.writing.moveNode(second, draft.id, 0);
+    await lumen.writing.moveNode(second, draft.id, { before: zeroth });
     b = (await lumen.writing.binder(id))!;
     expect(b.roots.draft!.children.map((c) => c.id)).toEqual([second, zeroth, first]);
     // Roots stay put.

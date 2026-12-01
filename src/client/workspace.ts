@@ -433,11 +433,12 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
   }
 
   /**
-   * Moves a page under another page or group (`to`), or to the top of its workspace (`null`),
-   * placed before the `index`-th page there (default: at the end). Moving within the same
-   * parent reorders. Refuses to move a page into itself or across workspaces.
+   * Moves a page under another page or group (`to`), or to the top of its workspace (`null`).
+   * `at` places it: right before or after a sibling page, or before the `index`-th alive page
+   * there; by default at the end. Moving within the same parent reorders. Refuses to move a
+   * page into itself or across workspaces.
    */
-  async function movePage(id: string, to: string | null, index?: number): Promise<void> {
+  async function movePage(id: string, to: string | null, at?: number | { before: string } | { after: string }): Promise<void> {
     const page = await getBlock(id);
     if (!page) return;
     const target = to ? await getBlock(to) : undefined;
@@ -447,19 +448,21 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
       if (cur.id === id) throw new Error("A page can't go inside itself.");
     const from = page.parent_table === "block" ? page.parent_id : null;
     const same = from === (to ?? null);
-    if (same && index === undefined) return;
+    if (same && at === undefined) return;
 
     const [home] = await db.select().from(space).where(eq(space.id, page.space_id));
     const now = Date.now();
     const writes: RecordWrite[] = [];
-    // `index` counts pages only (what the person sees); other blocks keep their places.
+    // A number counts alive pages only (what the person sees); everything else keeps its place.
     const place = (list: string[], isPage: (id: string) => boolean) => {
       const rest = list.filter((c) => c !== id);
-      const pages = rest.filter(isPage);
-      if (index === undefined || index >= pages.length) return [...rest, id];
-      const before = pages[Math.max(0, index)]!;
-      const at = rest.indexOf(before);
-      return [...rest.slice(0, at), id, ...rest.slice(at)];
+      let i = rest.length;
+      if (typeof at === "number") {
+        const pages = rest.filter(isPage);
+        if (at < pages.length) i = rest.indexOf(pages[Math.max(0, at)]!);
+      } else if (at && "before" in at && rest.includes(at.before)) i = rest.indexOf(at.before);
+      else if (at && "after" in at && rest.includes(at.after)) i = rest.indexOf(at.after) + 1;
+      return [...rest.slice(0, i), id, ...rest.slice(i)];
     };
     if (!same) {
       if (from) {
@@ -469,10 +472,15 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
     }
     if (target) {
       const kids = new Set(
-        (await db.select({ id: block.id }).from(block).where(and(eq(block.parent_id, target.id), eq(block.type, "page")))).map((r) => r.id),
+        (await db.select({ id: block.id }).from(block).where(and(eq(block.parent_id, target.id), eq(block.type, "page"), eq(block.alive, true)))).map((r) => r.id),
       );
       writes.push({ table: "block", id: target.id, changes: fields({ content: place(target.content, (c) => kids.has(c)), last_edited_time: now }) });
-    } else if (home) writes.push({ table: "space", id: home.id, changes: fields({ pages: place(home.pages, () => true), last_edited_time: now }) });
+    } else if (home) {
+      const alive = new Set(
+        (await db.select({ id: block.id }).from(block).where(and(eq(block.parent_table, "space"), eq(block.space_id, home.id), eq(block.alive, true)))).map((r) => r.id),
+      );
+      writes.push({ table: "space", id: home.id, changes: fields({ pages: place(home.pages, (c) => alive.has(c)), last_edited_time: now }) });
+    }
     if (!same)
       writes.push({
         table: "block",

@@ -19,7 +19,8 @@
     "./calendar": "./src/calendar/index.ts",
     "./scenes": "./src/scenes/index.ts",
     "./tasks": "./src/tasks/index.ts",
-    "./writing": "./src/writing/index.ts"
+    "./writing": "./src/writing/index.ts",
+    "./compile": "./src/compile/index.ts"
   },
   "files": [
     "src",
@@ -40,14 +41,17 @@
     "drizzle-orm": ">=0.45.0"
   },
   "dependencies": {
+    "docx": "^9.16.2",
     "fflate": "^0.8.3",
     "nspell": "2.1.5",
+    "pdfmake": "0.3.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@blocknote/core": "^0.56.0",
     "@types/node": "^26.6.6",
     "@types/nspell": "^2.1.6",
+    "@types/pdfmake": "^0.3.5",
     "dictionary-en": "4.0.0",
     "dictionary-en-gb": "3.0.0",
     "drizzle-kit": "^0.31.11",
