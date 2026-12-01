@@ -1,8 +1,13 @@
 // The note tools an assistant gets: list, read, search, create, write, rename, group, move and
-// trash pages. The server's AI connection (MCP) and the desktop Claude panel both run these
+// trash pages; tasks (list, add, tick); and writing projects (outline, synopses, statuses,
+// snapshots). The server's AI connection (MCP) and the desktop Claude panel both run these
 // against a Lumen client, so an assistant's edits are ordinary ops like any other.
 
 import { pageToMarkdown } from "../export/markdown";
+import { today as todayYmd } from "../calendar";
+import { BUCKET_LABEL, bucketOf, compareTasks, type Task } from "../tasks";
+import type { DocDetails } from "../writing";
+import type { BinderNode } from "./writing";
 import type { Lumen } from "./index";
 import { isGroup, pageTitle, type PageNode } from "./workspace";
 
@@ -78,6 +83,73 @@ export const NOTE_TOOLS: readonly NoteTool[] = [
     inputSchema: { type: "object", properties: { page_id: { type: "string" } }, required: ["page_id"] },
     writes: true,
   },
+  // ---- tasks ----
+  {
+    name: "list_tasks",
+    description: "Lists tasks with ids: what's overdue, due today and coming up, and the rest by list. Pass include_done to see finished ones too.",
+    inputSchema: { type: "object", properties: { include_done: { type: "boolean" } } },
+    writes: false,
+  },
+  {
+    name: "add_task",
+    description:
+      'Adds a task. Write it as a person would: "Call mum fri 5pm !2 #family" sets the day, time, priority (!1-!3) and tags; "every week" repeats. Goes to the Inbox unless list_id is given.',
+    inputSchema: { type: "object", properties: { text: { type: "string" }, list_id: { type: "string" }, notes: { type: "string" } }, required: ["text"] },
+    writes: true,
+  },
+  {
+    name: "complete_task",
+    description: "Ticks a task off (a repeating one moves to its next day), or unticks a finished one.",
+    inputSchema: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"] },
+    writes: true,
+  },
+  // ---- writing ----
+  {
+    name: "list_projects",
+    description: "Lists writing projects (novels, scripts, theses, articles) with ids, kind and word count.",
+    inputSchema: { type: "object", properties: {} },
+    writes: false,
+  },
+  {
+    name: "read_outline",
+    description:
+      "A project's binder as an outline: every folder and document with its id, words, label, status and synopsis, plus the project's goals. Use it to understand the structure before reading documents (read_page reads one).",
+    inputSchema: { type: "object", properties: { project_id: { type: "string" } }, required: ["project_id"] },
+    writes: false,
+  },
+  {
+    name: "set_document_details",
+    description: "Changes a writing document's synopsis, status (by name), label (by name), keywords or notes. Only the fields given change.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        document_id: { type: "string" },
+        synopsis: { type: "string" },
+        status: { type: "string" },
+        label: { type: "string" },
+        keywords: { type: "array", items: { type: "string" } },
+        notes: { type: "string" },
+      },
+      required: ["document_id"],
+    },
+    writes: true,
+  },
+  {
+    name: "add_document",
+    description: "Adds a document (or folder) to a project's binder inside folder_id, with optional Markdown text and synopsis.",
+    inputSchema: {
+      type: "object",
+      properties: { folder_id: { type: "string" }, title: { type: "string" }, markdown: { type: "string" }, synopsis: { type: "string" }, folder: { type: "boolean" } },
+      required: ["folder_id", "title"],
+    },
+    writes: true,
+  },
+  {
+    name: "take_snapshot",
+    description: "Saves a snapshot of a writing document before changing it, so the writer can compare or go back. Do this before rewriting someone's text.",
+    inputSchema: { type: "object", properties: { document_id: { type: "string" }, name: { type: "string" } }, required: ["document_id"] },
+    writes: true,
+  },
 ];
 
 type Args = Record<string, unknown>;
@@ -145,6 +217,100 @@ export async function runNoteTool(lumen: Lumen, name: string, args: Args): Promi
     case "trash_page":
       await lumen.setPageAlive(str(args, "page_id"), false);
       return "Moved to the trash.";
+
+    case "list_tasks": {
+      const { lists, tasks } = await lumen.tasks.load();
+      const today = todayYmd();
+      const listName = new Map(lists.map((l) => [l.id, l.name]));
+      const shown = tasks.filter((t) => args.include_done === true || !t.done).sort((a, b) => compareTasks(a, b));
+      if (!shown.length) return "No tasks.";
+      const line = (t: Task) =>
+        `${"  ".repeat(t.parentId ? 1 : 0)}- [${t.done ? "x" : " "}] ${t.title} (id: ${t.id}; ${listName.get(t.listId) ?? "list"}` +
+        `${t.due ? `; ${t.due}${t.time ? ` ${t.time}` : ""}` : ""}${t.repeat !== "none" ? `; ${t.repeat}` : ""}${t.priority ? `; priority ${t.priority}` : ""}${t.tags.length ? `; #${t.tags.join(" #")}` : ""})`;
+      const groups = new Map<string, Task[]>();
+      for (const t of shown) {
+        const b = BUCKET_LABEL[bucketOf(t, today)];
+        groups.set(b, [...(groups.get(b) ?? []), t]);
+      }
+      return [...groups].map(([b, ts]) => `${b}\n${ts.map(line).join("\n")}`).join("\n\n");
+    }
+    case "add_task": {
+      if (!space) throw new Error("No workspace to add tasks to.");
+      const id = await lumen.tasks.quickAdd(space.id, str(args, "text"), typeof args.list_id === "string" && args.list_id ? args.list_id : undefined);
+      if (typeof args.notes === "string" && args.notes) await lumen.tasks.updateTask(id, { notes: args.notes });
+      const t = await lumen.tasks.getTask(id);
+      return `Added "${t?.title}"${t?.due ? ` for ${t.due}${t.time ? ` ${t.time}` : ""}` : ""} (id: ${id}).`;
+    }
+    case "complete_task": {
+      const t = await lumen.tasks.getTask(str(args, "task_id"));
+      if (!t) throw new Error("No such task.");
+      const c = await lumen.tasks.toggleTask(t.id);
+      return t.done ? "Unticked." : c?.due ? `Done; it comes back on ${c.due}.` : "Done.";
+    }
+
+    case "list_projects": {
+      const projects = await lumen.writing.projects();
+      if (!projects.length) return "No writing projects yet.";
+      const lines = await Promise.all(projects.map(async (p) => `- ${p.title} (id: ${p.id}; ${p.meta.kind}; ${((await lumen.writing.progress(p.id))?.total ?? 0).toLocaleString("en-US")} words)`));
+      return lines.join("\n");
+    }
+    case "read_outline": {
+      const b = await lumen.writing.binder(str(args, "project_id"));
+      if (!b) throw new Error("No such project.");
+      const { labels, statuses } = b.project.meta;
+      const walk = (n: BinderNode, depth: number): string[] => {
+        const d = n.details;
+        const bits = [
+          `id: ${n.id}`,
+          n.folder ? `${n.totalWords} words in all` : `${n.words} words`,
+          d.label ? `label: ${labels.find((l) => l.id === d.label)?.name ?? d.label}` : "",
+          d.status ? `status: ${statuses.find((s) => s.id === d.status)?.name ?? d.status}` : "",
+          d.include ? "" : "left out of the manuscript",
+        ].filter(Boolean);
+        const head = `${"  ".repeat(depth)}- ${n.folder ? "[folder] " : ""}${n.title} (${bits.join("; ")})`;
+        const syn = d.synopsis ? [`${"  ".repeat(depth + 1)}synopsis: ${d.synopsis}`] : [];
+        return [head, ...syn, ...n.children.flatMap((c) => walk(c, depth + 1))];
+      };
+      const t = b.project.target;
+      const lines = [
+        `${b.project.title} (${b.project.meta.kind}; ${b.draftWords} words in the draft${t.words ? ` of ${t.words}` : ""}${t.deadline ? `; deadline ${t.deadline}` : ""})`,
+        `Labels: ${labels.map((l) => l.name).join(", ") || "none"}. Statuses: ${statuses.map((s) => s.name).join(", ") || "none"}.`,
+      ];
+      for (const r of ["draft", "research", "notes"] as const) if (b.roots[r]) lines.push("", ...walk(b.roots[r]!, 0));
+      return lines.join("\n");
+    }
+    case "set_document_details": {
+      const id = str(args, "document_id");
+      const project = await lumen.writing.projectOf(id);
+      if (!project) throw new Error("That isn't in a writing project.");
+      const change: Partial<DocDetails> = {};
+      if (typeof args.synopsis === "string") change.synopsis = args.synopsis;
+      if (typeof args.notes === "string") change.notes = args.notes;
+      if (Array.isArray(args.keywords)) change.keywords = args.keywords.filter((k): k is string => typeof k === "string");
+      const byName = <T extends { id: string; name: string }>(list: T[], name: unknown, what: string) => {
+        if (typeof name !== "string") return undefined;
+        if (!name) return null;
+        const hit = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        if (!hit) throw new Error(`No ${what} called "${name}". The project has: ${list.map((x) => x.name).join(", ")}.`);
+        return hit.id;
+      };
+      const status = byName(project.meta.statuses, args.status, "status");
+      const label = byName(project.meta.labels, args.label, "label");
+      if (status !== undefined) change.status = status;
+      if (label !== undefined) change.label = label;
+      await lumen.writing.setDetails(id, change);
+      return "Updated.";
+    }
+    case "add_document": {
+      const id = await lumen.writing.addDocument(str(args, "folder_id"), { title: str(args, "title"), folder: args.folder === true });
+      if (typeof args.markdown === "string" && args.markdown.trim()) await lumen.writeMarkdown(id, args.markdown);
+      if (typeof args.synopsis === "string" && args.synopsis) await lumen.writing.setDetails(id, { synopsis: args.synopsis });
+      return `Added "${args.title}" (id: ${id}).`;
+    }
+    case "take_snapshot": {
+      const id = await lumen.writing.takeSnapshot(str(args, "document_id"), typeof args.name === "string" ? args.name : "Before the assistant's changes");
+      return `Snapshot saved (id: ${id}).`;
+    }
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
