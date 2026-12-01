@@ -14,6 +14,18 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.0.0",
+    title: "Lumen 2.0: tasks, notes and a writing studio",
+    items: [
+      { title: "Lumen for what you need", body: "Tick Tasks, Notes, Writing, or all three, and Lumen shows just that. Change it any time in Settings > Lumen for…; turning something off only hides it." },
+      { title: "A wider home", body: "On the computer, a rail of sections on the left, a side panel for each, and room to open two things side by side (Ctrl Shift \\). Home gathers today's tasks, events, writing goal and recent pages." },
+      { title: "Tasks", body: "Type “call mum fri 5pm !2 #family” and Lumen reads the day, time, priority and tags. Today, Upcoming, your own lists, steps, repeats and reminders, and the to-dos inside your pages, all in one place." },
+      { title: "A writing studio", body: "Start a novel, thesis, screenplay or blog from a template. Arrange it in the binder, see it as index cards or an outline, write one scene or the whole chapter at once, and keep synopses, labels, statuses and notes beside it." },
+      { title: "Goals, snapshots and focus", body: "Set a word count and a deadline and Lumen works out each day's share and your streak. Take a snapshot before a rewrite, compare, and go back. Press F11 to write with nothing but the sky." },
+      { title: "Compile to a real manuscript", body: "Turn the draft into Word, PDF or ePub: a standard submission manuscript, a 6×9 paperback, an eBook or a thesis. Screenplays go to Final Draft or Fountain, and footnotes come along." },
+    ],
+  },
+  {
     version: "1.5.0",
     title: "Themes take over the whole window",
     items: [
