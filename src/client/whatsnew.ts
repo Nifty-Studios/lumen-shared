@@ -22,7 +22,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       { title: "Tasks", body: "Type “call mum fri 5pm !2 #family” and Lumen reads the day, time, priority and tags. Today, Upcoming, your own lists, steps, repeats and reminders, and the to-dos inside your pages, all in one place." },
       { title: "A writing studio", body: "Start a novel, thesis, screenplay or blog from a template. Arrange it in the binder, see it as index cards or an outline, write one scene or the whole chapter at once, and keep synopses, labels, statuses and notes beside it." },
       { title: "Goals, snapshots and focus", body: "Set a word count and a deadline and Lumen works out each day's share and your streak. Take a snapshot before a rewrite, compare, and go back. Press F11 to write with nothing but the sky." },
-      { title: "Compile to a real manuscript", body: "Turn the draft into Word, PDF or ePub: a standard submission manuscript, a 6×9 paperback, an eBook or a thesis. Screenplays go to Final Draft or Fountain, and footnotes come along." },
+      { title: "Compile to a real manuscript", body: "Turn the draft into Word, PDF or ePub: a standard submission manuscript, a 6×9 paperback, an eBook or a thesis. Screenplays go to Final Draft or Fountain, and footnotes and citations (APA, MLA or Chicago, from your sources or a BibTeX file) come along." },
+      { title: "Open Word and PDF files", body: "Open a .docx and edit it like any page: tables, fonts and sizes, page setup with headers, footers and page numbers, find and replace, a table of contents, and printing. Open a PDF to highlight, add notes, fill forms, sign and rearrange pages, change its words in place, or turn it into an editable page." },
+      { title: "Convert both ways", body: "Save any page as Word or PDF, turn a PDF into a Word file, or a Word file into a PDF, in one step. Your files sync with you, so they open on every device." },
     ],
   },
   {
