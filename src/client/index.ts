@@ -11,6 +11,7 @@ import { createWhatsNew } from "./whatsnew";
 import { createCalendar } from "./calendar";
 import { createProfile } from "./profile";
 import { createTasks } from "./tasks";
+import { createFiles, memoryFileCache, type FileCache } from "./files";
 import { createWriting } from "./writing";
 import { taskEvents } from "../tasks";
 import { createDb, type SqlDriver } from "./driver";
@@ -36,6 +37,7 @@ export * from "./whatsnew";
 export * from "./calendar";
 export * from "./profile";
 export * from "./tasks";
+export * from "./files";
 export * from "./writing";
 export type { ImportSummary } from "../import/notion";
 
@@ -69,7 +71,7 @@ export class AccountSwitchError extends Error {
   }
 }
 
-export function createLumen(driver: SqlDriver, options: { server?: ServerConfig | undefined } = {}) {
+export function createLumen(driver: SqlDriver, options: { server?: ServerConfig | undefined; files?: FileCache | undefined } = {}) {
   const { server } = options;
   const db = createDb(driver);
   const store = new LocalStore(db);
@@ -86,6 +88,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     profile.modes()?.tasks === false ? [] : taskEvents((await tasks.load()).tasks),
   );
   const writing = createWriting(store, workspace);
+  const files = createFiles(db, account, options.files ?? memoryFileCache());
   const friendListeners = new Set<() => void>();
   const rejectedListeners = new Set<(opIds: string[]) => void>();
   const noticeListeners = new Set<(n: Notice) => void>();
@@ -126,6 +129,10 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
         onRejected: (ids) => rejectedListeners.forEach((l) => l(ids)),
       })
     : undefined;
+  // Files go up after a sync, once the server knows the blocks they belong to.
+  sync?.onStatus((s) => {
+    if (s.state === "idle" && s.lastSyncedAt) void files.flush().catch(() => {});
+  });
 
   // Every notification is told once per device, as a notice (toast, banner, system
   // notification), including ones that came in while the app was closed. A share is told once
@@ -200,7 +207,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       db.delete(collection_view),
       db.delete(field_clock),
       db.delete(ops),
-      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile"])),
+      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile", "file_uploads"])),
     ]);
     // A new identity: the server never sends a device its own ops back, and this device's old
     // ops belong to the account that just left, which may come back.
@@ -244,6 +251,8 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     tasks,
     /** Writing projects: binder, document details, snapshots, word counts and goals. */
     writing,
+    /** File bytes (opened PDFs and Word documents, images): kept here, uploaded after sync. */
+    files,
     /** Fetches notifications now (e.g. when the inbox opens). */
     refreshInbox: () => refreshInbox().catch(() => {}),
     /** The friend list changed somewhere (a request came in or was answered). */
