@@ -426,3 +426,5 @@ export function diffWords(before: string, after: string): DiffPart[] {
   if (endA < a.length) push("same", a.slice(endA).join(""));
   return out;
 }
+
+export * from "./cite";
