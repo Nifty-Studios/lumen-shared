@@ -43,6 +43,13 @@
       "when": 1796117302541,
       "tag": "0005_abnormal_scourge",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796122114453,
+      "tag": "0006_black_misty_knight",
+      "breakpoints": true
     }
   ]
 }

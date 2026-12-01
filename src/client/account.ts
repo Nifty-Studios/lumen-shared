@@ -104,6 +104,23 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     return request<T>(path, { ...init, token: account.token });
   };
 
+  /** Raw bytes to or from the server (files), with the same errors as `request`. */
+  async function bytes(path: string, init: RequestInit = {}): Promise<Response> {
+    if (!server) throw new AccountError("Sync isn't set up in this build.", 0);
+    if (!account) throw new AccountError("Sign in first.", 401);
+    let res: Response;
+    try {
+      res = await (server.fetch ?? fetch)(server.url.replace(/\/+$/, "") + path, { ...init, headers: { authorization: `Bearer ${account.token}`, ...init.headers } });
+    } catch {
+      throw new AccountError("Can't reach Lumen's server. Check your connection and try again.", 0);
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+      throw new AccountError(typeof body?.error === "string" ? body.error : `Something went wrong (${res.status}).`, res.status);
+    }
+    return res;
+  }
+
   const authenticate = (path: "/auth/signup" | "/auth/login", input: object) =>
     request(path, { method: "POST", body: JSON.stringify({ ...input, device_name: server?.deviceName ?? "Lumen" }), schema: authResponseSchema });
 
@@ -239,6 +256,15 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     profile: () => authed("/profile", { schema: profileSchema }),
     /** Fields left out stay as they are. */
     setProfile: (profile: ProfileChange) => authed("/profile", { method: "POST", body: JSON.stringify(profile), schema: profileSchema }),
+
+    // Files (see files.ts): the bytes of opened documents, images and research files.
+    uploadFile: (meta: { id: string; spaceId: string; blockId: string; name: string; type: string }, data: Uint8Array) =>
+      bytes(`/files/${meta.id}?${new URLSearchParams({ space_id: meta.spaceId, block_id: meta.blockId, name: meta.name, type: meta.type })}`, {
+        method: "POST",
+        body: data as unknown as ArrayBuffer,
+        headers: { "content-type": "application/octet-stream" },
+      }).then(() => undefined),
+    downloadFile: (id: string) => bytes(`/files/${id}`).then(async (r) => new Uint8Array(await r.arrayBuffer())),
 
     // AI connection links (MCP): each is a private URL to paste into Claude or another assistant.
     aiLinks: () => authed<{ links: { id: string; created_at: number; last_used_at: number }[] }>("/auth/ai-links").then((r) => r.links),

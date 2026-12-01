@@ -92,5 +92,12 @@ export const serverMigrations: Migration[] = [
     "statements": [
       "ALTER TABLE `users` ADD `modes` text;"
     ]
+  },
+  {
+    "tag": "0006_black_misty_knight",
+    "statements": [
+      "CREATE TABLE `files` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`space_id` text NOT NULL,\n\t`block_id` text NOT NULL,\n\t`owner_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`type` text NOT NULL,\n\t`size` integer NOT NULL,\n\t`created_at` integer NOT NULL\n);",
+      "CREATE INDEX `files_space_idx` ON `files` (`space_id`);"
+    ]
   }
 ];

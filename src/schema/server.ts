@@ -144,6 +144,27 @@ export const dictionary_words = sqliteTable(
 );
 
 /**
+ * A file kept for a block: an opened PDF or Word document, an image, a research file. The bytes
+ * live in object storage (R2) under the id; this row says whose it is and who may read it.
+ */
+export const files = sqliteTable(
+  "files",
+  {
+    /** Made by the device, so a block can point at the file before it's uploaded. */
+    id: text().primaryKey(),
+    space_id: text().notNull(),
+    /** The block (page or file block) the file belongs to: page shares reach it through this. */
+    block_id: text().notNull(),
+    owner_id: text().notNull(),
+    name: text().notNull(),
+    type: text().notNull(),
+    size: integer().notNull(),
+    created_at: integer().notNull(),
+  },
+  (t) => [index("files_space_idx").on(t.space_id)],
+);
+
+/**
  * Where each record lives, kept from the ops that set these fields (last writer wins by HLC,
  * like the clients). Enough to answer "which workspace" and "which pages is it under".
  */
