@@ -32,6 +32,17 @@ const DEFS: Def[] = [
   { key: "code", title: "Code", subtext: "A monospaced snippet", group: "Blocks", icon: "code-xml", shortcut: "```", aliases: ["snippet", "pre", "codeblock"], block: { type: "codeBlock" } },
   { key: "divider", title: "Divider", subtext: "A quiet line between ideas", group: "Blocks", icon: "separator-horizontal", shortcut: "---", aliases: ["hr", "line", "separator", "rule"], block: { type: "divider" } },
   { key: "image", title: "Image", subtext: "Add a picture", group: "Blocks", icon: "image", aliases: ["img", "picture", "photo"], block: { type: "image" } },
+  {
+    key: "table",
+    title: "Table",
+    subtext: "Rows and columns",
+    group: "Blocks",
+    icon: "table-2",
+    aliases: ["grid", "rows", "columns", "spreadsheet"],
+    block: { type: "table", content: { type: "tableContent", rows: [{ cells: ["", "", ""] }, { cells: ["", "", ""] }, { cells: ["", "", ""] }] } },
+  },
+  { key: "pagebreak", title: "Page break", subtext: "Start a new page when printed or exported", group: "Blocks", icon: "file-plus", aliases: ["break", "new page", "page"], block: { type: "pageBreak" } },
+  { key: "toc", title: "Table of contents", subtext: "The headings, kept up to date", group: "Blocks", icon: "list-tree", aliases: ["contents", "toc", "outline", "index"], block: { type: "toc" } },
   // Screenplays. In a script, Tab changes the element and Enter picks the usual next one.
   { key: "scene", title: "Scene heading", subtext: "INT. KITCHEN - NIGHT", group: "Script", icon: "clapperboard", aliases: ["slug", "int", "ext", "screenplay"], block: { type: "script", props: { element: "scene" } } },
   { key: "action", title: "Action", subtext: "What we see", group: "Script", icon: "pilcrow", aliases: ["description", "screenplay"], block: { type: "script", props: { element: "action" } } },

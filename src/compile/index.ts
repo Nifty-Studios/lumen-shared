@@ -359,9 +359,11 @@ export interface PageLayout {
   lineHeight: number;
   font: string;
   fontSize: number;
+  /** Print the page's title as its first heading. */
+  showTitle: boolean;
 }
 
-export const DEFAULT_LAYOUT: PageLayout = { size: "a4", margins: { top: 1, right: 1, bottom: 1, left: 1 }, header: "", footer: "", pageNumbers: true, lineHeight: 1.15, font: "Default", fontSize: 12 };
+export const DEFAULT_LAYOUT: PageLayout = { size: "a4", margins: { top: 1, right: 1, bottom: 1, left: 1 }, header: "", footer: "", pageNumbers: true, lineHeight: 1.15, font: "Default", fontSize: 12, showTitle: true };
 
 export function readLayout(format: Record<string, unknown>): PageLayout | undefined {
   const l = format.layout as Partial<PageLayout> | undefined;
@@ -375,7 +377,7 @@ export function pageOptions(title: string, author: string, layout: PageLayout = 
     title,
     author,
     titlePage: false,
-    docTitles: false,
+    docTitles: layout.showTitle,
     separator: "",
     numbering: "none",
     chapterBreak: false,
