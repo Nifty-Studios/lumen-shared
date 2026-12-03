@@ -53,6 +53,12 @@ export interface LumenSettings {
   celebrations: boolean;
   /** Calendar reminders as notifications. */
   reminders: boolean;
+  /**
+   * Desktop: what the sky and the theme do while you type. "pause" holds them still (typing on
+   * slower machines waits for their frames otherwise), "keep" never does, and "auto" measures how
+   * fast keys reach the screen on this device and pauses only if they're slow.
+   */
+  typingMotion: "auto" | "keep" | "pause";
 }
 
 export const DEFAULT_SETTINGS: LumenSettings = {
@@ -75,6 +81,7 @@ export const DEFAULT_SETTINGS: LumenSettings = {
   holidayAlerts: true,
   celebrations: true,
   reminders: true,
+  typingMotion: "auto",
 };
 
 export interface Mood {
