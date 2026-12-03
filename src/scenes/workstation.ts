@@ -122,9 +122,9 @@ function windowPane(p: Paint, x: number, y: number, w: number, h: number) {
   }
   if (look.rain) {
     for (let i = 0; i < 26; i++) {
-      const rx = x + r() * (w + 20) - 4;
+      const rx = x + r() * (w + 20) - 16;
       const ry = y - 30 + r() * (h + 10);
-      inside += `<path${p.move("fall", undefined, r() * 1.2, 0.7 + r() * 0.5)} d="M${n(rx)} ${n(ry)}l-3 13" stroke="#cfe6ff" stroke-width="1" stroke-linecap="round" opacity="0.6"/>`;
+      inside += `<path${p.move("fall", undefined, r() * 1.2, 0.7 + r() * 0.5)} d="M${n(rx)} ${n(ry)}l3 13" stroke="#cfe6ff" stroke-width="1" stroke-linecap="round" opacity="0.6"/>`;
     }
     // Drops that have gathered on the glass and run down it.
     for (let i = 0; i < 7; i++) {

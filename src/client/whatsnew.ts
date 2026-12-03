@@ -14,6 +14,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.0.2",
+    title: "Smooth with the theme moving",
+    items: [
+      { title: "Uses your graphics card", body: "On a computer with a dedicated graphics card, Lumen now draws on it instead of the built-in chip, so typing and moving between pages stay smooth with the whole theme moving." },
+      { title: "Lighter theme animations", body: "The moving parts of a theme (lamps, plants, clocks, steam) now run on the graphics card and look just as before, and the sky no longer stutters once a minute as its colors shift." },
+    ],
+  },
+  {
     version: "2.0.1",
     title: "Smoother typing",
     items: [
