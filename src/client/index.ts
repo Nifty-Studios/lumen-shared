@@ -39,6 +39,7 @@ export * from "./profile";
 export * from "./tasks";
 export * from "./files";
 export * from "./writing";
+export * from "./same";
 export type { ImportSummary } from "../import/notion";
 
 /** Something worth telling the person about, e.g. a page shared with them. */

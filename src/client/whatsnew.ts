@@ -14,6 +14,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.0.1",
+    title: "Smoother typing",
+    items: [
+      { title: "Typing keeps up", body: "On the computer, letters appear as fast as you type, even with a theme like Workstation on. The sky and the theme hold still while you write and come back to life a moment after you stop." },
+      { title: "Less work after each save", body: "Saving no longer redraws the sidebar and the page on the computer, or reloads the editor on the phone, so long pages stay quick." },
+    ],
+  },
+  {
     version: "2.0.0",
     title: "Lumen 2.0: tasks, notes and a writing studio",
     items: [
