@@ -58,6 +58,8 @@ const FIXED_ALTITUDE: Record<Exclude<EnvTime, "live">, { altitude: number; risin
   day: { altitude: 52, rising: false },
   golden: { altitude: 5, rising: false },
   night: { altitude: -30, rising: false },
+  // The small hours: the sun is on its way back up.
+  midnight: { altitude: -36, rising: true },
 };
 
 const FIXED_WEATHER: Record<Exclude<EnvWeather, "live">, { code: number; clouds: number; wind: number }> = {

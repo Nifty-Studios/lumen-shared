@@ -4,7 +4,7 @@ import type { IconName } from "../icons/data";
 
 export type ThemeMode = "system" | "light" | "dark";
 /** "live" follows the real sun at the saved location. */
-export type EnvTime = "live" | "dawn" | "day" | "golden" | "night";
+export type EnvTime = "live" | "dawn" | "day" | "golden" | "night" | "midnight";
 /** "live" follows real weather (or a gentle time-of-day sky when offline). */
 export type EnvWeather = "live" | "clear" | "cloudy" | "rain" | "storm" | "snow" | "fog";
 /** full = everything moves; calm = slower, fewer particles; still = a painted, motionless sky. */
@@ -12,7 +12,7 @@ export type Motion = "full" | "calm" | "still";
 export type ClockFormat = "auto" | "12h" | "24h";
 
 /** A decorated look ("theme" in the app): illustrated elements around the sky. See ../scenes. */
-export type SceneId = "workstation" | "forest" | "restaurant";
+export type SceneId = "workstation" | "forest" | "restaurant" | "medieval";
 
 export interface SavedLocation {
   lat: number;
@@ -104,6 +104,7 @@ export const MOODS: Mood[] = [
   { id: "thunderstorm", name: "Thunderstorm", description: "Heavy rain, distant lightning", icon: "cloud-lightning", time: "night", weather: "storm" },
   { id: "midnight-rain", name: "Midnight rain", description: "Rain on a dark, quiet night", icon: "cloud-moon", time: "night", weather: "rain" },
   { id: "starry-night", name: "Starry night", description: "Clear sky, moon and stars", icon: "moon-star", time: "night", weather: "clear" },
+  { id: "midnight", name: "Midnight", description: "The small hours, darkest before dawn", icon: "moon", time: "midnight", weather: "clear" },
 ];
 
 export const moodOf = (s: Pick<LumenSettings, "envTime" | "envWeather">): Mood | undefined =>
@@ -115,6 +116,7 @@ export const ENV_TIMES: { value: EnvTime; label: string; icon: IconName }[] = [
   { value: "day", label: "Day", icon: "sun" },
   { value: "golden", label: "Golden hour", icon: "sunset" },
   { value: "night", label: "Night", icon: "moon" },
+  { value: "midnight", label: "Midnight", icon: "moon-star" },
 ];
 
 export const ENV_WEATHERS: { value: EnvWeather; label: string; icon: IconName }[] = [

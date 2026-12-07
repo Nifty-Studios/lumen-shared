@@ -14,6 +14,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.1.0",
+    title: "A new theme: Medieval",
+    items: [
+      { title: "A ballad in pixels", body: "Settings > Appearance > Theme now has Medieval: dark stone and gold, with pixel art that tells a story through the day. The princess's tower fills the sidebar, and below it, under a great oak, a knight plays his harp to her, a baby dragon at his feet." },
+      { title: "The day goes on", body: "By the afternoon he is wounded but still playing and the dragon has grown. At golden hour the oak turns gold, his helm is half broken and the dragon lies full grown behind him. At night nobody is left, only a long cloth hanging from her window while the plants burn. In the small hours the world turns grey." },
+      { title: "Alive all day", body: "Birds, butterflies, rabbits, his horse and his pavilion by day; fireflies, bats and an owl after dark. Rain and snow fall in pixels across the whole window, drifting with the wind." },
+      { title: "A new Midnight mood", body: "Settings > Appearance has a Midnight mood, so you can see the small hours any time. Tap the characters too: hearts, notes and smoke, and from the afternoon the dragon flies a loop behind your writing." },
+    ],
+  },
+  {
     version: "2.0.2",
     title: "Smooth with the theme moving",
     items: [

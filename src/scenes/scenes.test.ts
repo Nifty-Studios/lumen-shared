@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { computeSky, themeFor } from "../ambient";
-import { SCENES, sceneBackdrop, sceneCorner, sceneCrest, sceneFloor, sceneLook, sceneOf, sceneOverhead, scenePerch, sceneRail, seasonAt, type SceneLook } from "./index";
+import {
+  dayPart,
+  SCENES,
+  sceneBackdrop,
+  sceneCorner,
+  sceneCrest,
+  sceneFloor,
+  sceneHasPanel,
+  sceneHasWeather,
+  sceneLook,
+  sceneOf,
+  sceneOverhead,
+  scenePanel,
+  scenePerch,
+  sceneRail,
+  sceneRailWidth,
+  sceneWeather,
+  seasonAt,
+  type SceneLook,
+} from "./index";
 
-const at = (envTime: "day" | "night", envWeather: "clear" | "rain" | "snow" | "storm", dark: boolean, animated = true, celebration: string | null = null): SceneLook => {
+type Time = "dawn" | "day" | "golden" | "night" | "midnight";
+const at = (envTime: Time, envWeather: "clear" | "rain" | "snow" | "storm", dark: boolean, animated = true, celebration: string | null = null): SceneLook => {
   const sky = computeSky({ envTime, envWeather });
   return sceneLook(sky, themeFor(sky, dark), animated, { celebration });
 };
@@ -19,6 +39,7 @@ const drawings = (look: SceneLook) =>
     sceneFloor(s.id, look, 320),
     sceneFloor(s.id, look, 1500),
     scenePerch(s.id, look),
+    ...[scenePanel(s.id, look, 900), scenePanel(s.id, look, 380), sceneWeather(s.id, look, 1440, 900), sceneWeather(s.id, look, 500, 300)].filter((a) => a !== null),
   ]);
 
 /** Every opened element is closed, in order. */
@@ -37,6 +58,7 @@ function balanced(svg: string) {
 describe("scenes", () => {
   it("draws well-formed SVG in every light and weather", () => {
     const looks = [at("day", "clear", false), at("night", "clear", true), at("day", "snow", false), at("night", "rain", true), at("day", "rain", true, false), at("night", "storm", false)];
+    for (const time of ["dawn", "golden", "midnight"] as const) looks.push(at(time, "clear", true), at(time, "rain", false), at(time, "snow", true, false));
     for (const day of ["christmas", "birthday", "halloween", "valentine", "easter", "new-year"]) looks.push(at("day", "clear", false, true, day), at("night", "snow", true, false, day));
     for (const season of ["spring", "autumn", "winter"] as const) looks.push({ ...at("day", "clear", false), season });
     for (const look of looks) {
@@ -47,7 +69,8 @@ describe("scenes", () => {
         expect(art.width).toBeGreaterThan(0);
       }
     }
-  });
+    // Every theme, every drawing, in 33 looks: give it room when the whole suite runs at once.
+  }, 30_000);
 
   it("carries animation classes only when animated", () => {
     for (const art of drawings(at("night", "clear", true, false))) expect(art.svg).not.toMatch(/class=|style=/);
@@ -79,6 +102,53 @@ describe("scenes", () => {
     // Things to poke are marked only where they can be poked.
     expect(sceneRail("workstation", at("day", "clear", false), 800).svg).toMatch(/data-poke="light"/);
     expect(sceneRail("workstation", plain, 800).svg).not.toMatch(/data-poke/);
+  });
+
+  it("tells the Medieval ballad through the day", () => {
+    const parts = { dawn: "morning", day: "afternoon", golden: "golden", night: "night", midnight: "midnight" } as const;
+    const rails = new Map<string, string>();
+    for (const [time, part] of Object.entries(parts) as [Time, string][]) {
+      const look = at(time, "clear", true);
+      expect(dayPart(look)).toBe(part);
+      rails.set(part, sceneRail("medieval", look, 900).svg);
+    }
+    expect(new Set(rails.values()).size).toBe(5);
+    // He plays beside the dragon until nightfall; by midnight neither is standing.
+    for (const part of ["morning", "afternoon", "golden"]) {
+      expect(rails.get(part)).toMatch(/data-actor="knight"/);
+      expect(rails.get(part)).toMatch(/data-actor="dragon"/);
+    }
+    expect(rails.get("golden")).toMatch(/data-actor="dragon"/);
+    expect(rails.get("night")).not.toMatch(/data-actor="(knight|dragon)"/);
+    expect(rails.get("midnight")).not.toMatch(/data-actor/);
+    // The princess is at her window while he plays, and gone after dark.
+    expect(scenePanel("medieval", at("golden", "clear", true), 900)!.svg).toMatch(/data-actor="princess"/);
+    expect(scenePanel("medieval", at("night", "clear", true), 900)!.svg).not.toMatch(/data-actor="princess"/);
+  });
+
+  it("fills the sidebar and brings its own rain only where a theme draws them", () => {
+    expect(sceneHasPanel("medieval")).toBe(true);
+    expect(sceneHasWeather("medieval")).toBe(true);
+    expect(sceneRailWidth("medieval")).toBe(320);
+    for (const id of ["workstation", "forest", "restaurant"] as const) {
+      expect(sceneHasPanel(id)).toBe(false);
+      expect(sceneHasWeather(id)).toBe(false);
+      expect(scenePanel(id, at("day", "clear", false), 900)).toBeNull();
+      expect(sceneWeather(id, at("day", "rain", false), 1440, 900)).toBeNull();
+      expect(sceneRailWidth(id)).toBe(240);
+    }
+    // The panel is as tall as the sidebar asks; the weather is dry when the sky is.
+    const panel = scenePanel("medieval", at("day", "clear", false), 840)!;
+    expect([panel.width, panel.height]).toEqual([272, 840]);
+    expect(sceneWeather("medieval", at("day", "clear", false), 1440, 900)).toBeNull();
+    // Rain falls with the wind, to the right: the sheet moves right as it moves down.
+    const rain = sceneWeather("medieval", at("day", "rain", false), 1440, 900)!.svg;
+    for (const m of rain.matchAll(/--dx:(-?[\d.]+)px;--dy:(-?[\d.]+)px/g)) {
+      expect(Number(m[1])).toBeGreaterThan(0);
+      expect(Number(m[2])).toBeGreaterThan(Number(m[1]));
+    }
+    expect(rain).toMatch(/lm-px-pour/);
+    expect(sceneWeather("medieval", at("day", "snow", false), 1440, 900)!.svg).toMatch(/lm-px-pour/);
   });
 
   it("knows the season by hemisphere, and that the tropics have none", () => {

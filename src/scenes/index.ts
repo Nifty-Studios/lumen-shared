@@ -62,16 +62,29 @@ export const SCENES: Scene[] = [
     paper: ["#eee9fb", "#130f2c"],
     ink: ["#2a2252", "#e8e2ff"],
   },
+  {
+    id: "medieval",
+    name: "Medieval",
+    description: "A knight's ballad in pixels: morning song, a wound by afternoon, fire at night, and the small hours",
+    icon: "castle",
+    night: true,
+    accent: ["#d8a330", "#e8b84a"],
+    tint: ["#120f1e", "#2e2440", "#6a4a3a"],
+    strength: 0.34,
+    paper: ["#1f1c25", "#16141b"],
+    ink: ["#e8dfcd", "#ece4d4"],
+  },
 ];
 
 export const sceneOf = (id: SceneId | null | undefined): Scene | undefined => SCENES.find((s) => s.id === id);
 
-export { sceneLook, seasonAt, type SceneLook, type SceneArt, type Season } from "./kit";
+export { dayPart, SCENE_PANEL_WIDTH, sceneLook, seasonAt, type DayPart, type SceneLook, type SceneArt, type Season } from "./kit";
 import { seasonLeaves, forestCrest, forestFloor, forestPerch, forestRail } from "./forest";
 import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
 import { workstationCrest, workstationFloor, workstationPerch, workstationRail } from "./workstation";
-import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, radial, rng, steam, vine, type Paint, type SceneArt, type SceneLook, type Stop } from "./kit";
+import { MEDIEVAL_FLYER, MEDIEVAL_RAIL_WIDTH, medievalBackdrop, medievalCorner, medievalCrest, medievalFloor, medievalFlyer, medievalOverhead, medievalPanel, medievalPerch, medievalRail, medievalWeather } from "./medieval";
+import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, radial, rng, SCENE_PANEL_WIDTH, steam, vine, type Paint, type SceneArt, type SceneLook, type Stop } from "./kit";
 
 
 // ---- workstation ------------------------------------------------------------------------
@@ -804,30 +817,67 @@ function restaurantBackdrop(p: Paint): string {
 
 // ---- public ------------------------------------------------------------------------------
 
+interface Drawings {
+  corner: (p: Paint) => string;
+  overhead: (p: Paint, width: number) => string;
+  backdrop: (p: Paint) => string;
+  crest: (p: Paint) => string;
+  rail: (p: Paint, height: number) => string;
+  floor: (p: Paint, width: number) => string;
+  perch: (p: Paint) => string;
+  /**
+   * A theme whose art fills the whole sidebar (the Medieval tower) draws it here, behind the
+   * sidebar's words, `height` units tall and SCENE_PANEL_WIDTH wide; the corner is then left to
+   * phones and the picker in Settings.
+   */
+  panel?: (p: Paint, height: number) => string;
+  /** Rain and snow over the whole window, for a theme that draws its own (in its own style). */
+  weather?: (p: Paint, width: number, height: number) => string;
+  /** How wide the page's rail is drawn, in units (SCENE_RAIL_WIDTH when not given). */
+  railWidth?: number;
+}
+
+const DRAWINGS: Record<SceneId, Drawings> = {
+  workstation: { corner: workstationCorner, overhead: workstationOverhead, backdrop: workstationBackdrop, crest: workstationCrest, rail: workstationRail, floor: workstationFloor, perch: workstationPerch },
+  forest: { corner: forestCorner, overhead: forestOverhead, backdrop: forestBackdrop, crest: forestCrest, rail: forestRail, floor: forestFloor, perch: forestPerch },
+  restaurant: { corner: restaurantCorner, overhead: restaurantOverhead, backdrop: restaurantBackdrop, crest: restaurantCrest, rail: restaurantRail, floor: restaurantFloor, perch: restaurantPerch },
+  medieval: {
+    corner: medievalCorner,
+    overhead: medievalOverhead,
+    backdrop: medievalBackdrop,
+    crest: medievalCrest,
+    rail: medievalRail,
+    floor: medievalFloor,
+    perch: medievalPerch,
+    panel: medievalPanel,
+    weather: medievalWeather,
+    railWidth: MEDIEVAL_RAIL_WIDTH,
+  },
+};
+
+/** A theme this version doesn't know (saved by a newer one) draws as the first. */
+const drawingsOf = (id: SceneId): Drawings => DRAWINGS[id] ?? DRAWINGS.workstation;
+
 export const SCENE_CORNER = { width: 272, height: 140 } as const;
 export const SCENE_OVERHEAD_HEIGHT = 96;
 
 /** The vignette for the bottom of the sidebar (272 x 140). */
 export function sceneCorner(id: SceneId, look: SceneLook): SceneArt {
   const p = paint(look);
-  return draw(SCENE_CORNER.width, SCENE_CORNER.height, "xMidYMax meet", () =>
-    id === "workstation" ? workstationCorner(p) : id === "forest" ? forestCorner(p) : restaurantCorner(p),
-  );
+  return draw(SCENE_CORNER.width, SCENE_CORNER.height, "xMidYMax meet", () => drawingsOf(id).corner(p));
 }
 
 /** What hangs from the top of the window, drawn for a window `width` px wide. */
 export function sceneOverhead(id: SceneId, look: SceneLook, width: number): SceneArt {
   const p = paint(look);
   const w = Math.max(320, Math.round(width));
-  return draw(w, SCENE_OVERHEAD_HEIGHT, "xMinYMin meet", () =>
-    id === "workstation" ? workstationOverhead(p, w) : id === "forest" ? forestOverhead(p, w) : restaurantOverhead(p, w),
-  );
+  return draw(w, SCENE_OVERHEAD_HEIGHT, "xMinYMin meet", () => drawingsOf(id).overhead(p, w));
 }
 
 /** Silhouettes on the horizon, behind everything (1200 x 800; scale to cover, anchored to the bottom). */
 export function sceneBackdrop(id: SceneId, look: SceneLook): SceneArt {
   const p = paint(look);
-  return draw(1200, 800, "xMidYMax slice", () => (id === "workstation" ? workstationBackdrop(p) : id === "forest" ? forestBackdrop(p) : restaurantBackdrop(p)));
+  return draw(1200, 800, "xMidYMax slice", () => drawingsOf(id).backdrop(p));
 }
 
 export const SCENE_CREST = { width: 272, height: 60 } as const;
@@ -838,25 +888,68 @@ export const SCENE_PERCH = { width: 120, height: 44 } as const;
 /** The band across the top of the sidebar (272 x 60): a shelf, a bough, the diner's sign. */
 export function sceneCrest(id: SceneId, look: SceneLook): SceneArt {
   const p = paint(look);
-  return draw(SCENE_CREST.width, SCENE_CREST.height, "xMidYMin meet", () => (id === "workstation" ? workstationCrest(p) : id === "forest" ? forestCrest(p) : restaurantCrest(p)));
+  return draw(SCENE_CREST.width, SCENE_CREST.height, "xMidYMin meet", () => drawingsOf(id).crest(p));
 }
 
-/** The tall piece up the right side of the page (240 wide), drawn for a page `height` units tall. */
+/** How wide a theme's rail is drawn, in units (most are SCENE_RAIL_WIDTH). */
+export const sceneRailWidth = (id: SceneId): number => drawingsOf(id).railWidth ?? SCENE_RAIL_WIDTH;
+
+/** The tall piece up the right side of the page (`sceneRailWidth` wide), drawn for a page `height` units tall. */
 export function sceneRail(id: SceneId, look: SceneLook, height: number): SceneArt {
   const p = paint(look);
   const h = Math.max(300, Math.round(height));
-  return draw(SCENE_RAIL_WIDTH, h, "xMaxYMax meet", () => (id === "workstation" ? workstationRail(p, h) : id === "forest" ? forestRail(p, h) : restaurantRail(p, h)));
+  return draw(sceneRailWidth(id), h, "xMaxYMax meet", () => drawingsOf(id).rail(p, h));
+}
+
+
+/** Whether a theme fills the whole sidebar (`scenePanel`) instead of drawing a corner there. */
+export const sceneHasPanel = (id: SceneId | null | undefined): boolean => !!id && !!drawingsOf(id).panel;
+
+/** The whole sidebar, `height` units tall, for a theme that fills it; null for the others. */
+export function scenePanel(id: SceneId, look: SceneLook, height: number): SceneArt | null {
+  const panel = drawingsOf(id).panel;
+  if (!panel) return null;
+  const p = paint(look);
+  const h = Math.max(320, Math.round(height));
+  return draw(SCENE_PANEL_WIDTH, h, "xMidYMax slice", () => panel(p, h));
+}
+
+/** Whether a theme draws its own rain and snow over the window (the sky's are then left out). */
+export const sceneHasWeather = (id: SceneId | null | undefined): boolean => !!id && !!drawingsOf(id).weather;
+
+/** Rain or snow over a whole window `width` x `height`, for a theme that draws its own; null when dry or for the others. */
+export function sceneWeather(id: SceneId, look: SceneLook, width: number, height: number): SceneArt | null {
+  const weather = drawingsOf(id).weather;
+  if (!weather || (!look.rain && !look.snow)) return null;
+  const p = paint(look);
+  const w = Math.max(320, Math.round(width));
+  const h = Math.max(240, Math.round(height));
+  return draw(w, h, "xMinYMin slice", () => weather(p, w, h));
 }
 
 /** The ground along the bottom of the page (64 tall), drawn for a page `width` units wide. */
 export function sceneFloor(id: SceneId, look: SceneLook, width: number): SceneArt {
   const p = paint(look);
   const w = Math.max(240, Math.round(width));
-  return draw(w, SCENE_FLOOR_HEIGHT, "xMinYMax meet", () => (id === "workstation" ? workstationFloor(p, w) : id === "forest" ? forestFloor(p, w) : restaurantFloor(p, w)));
+  return draw(w, SCENE_FLOOR_HEIGHT, "xMinYMax meet", () => drawingsOf(id).floor(p, w));
 }
 
 /** Whoever sits on top of a dialog (120 x 44, standing on the bottom edge). */
 export function scenePerch(id: SceneId, look: SceneLook): SceneArt {
   const p = paint(look);
-  return draw(SCENE_PERCH.width, SCENE_PERCH.height, "xMidYMax meet", () => (id === "workstation" ? workstationPerch(p) : id === "forest" ? forestPerch(p) : restaurantPerch(p)));
+  return draw(SCENE_PERCH.width, SCENE_PERCH.height, "xMidYMax meet", () => drawingsOf(id).perch(p));
+}
+
+/** Where the flying dragon's chest sits in `sceneFlyer`'s drawing (units), and its size. */
+export const SCENE_FLYER = MEDIEVAL_FLYER;
+
+/**
+ * A character that leaves the drawing to fly over the page when poked (the Medieval theme's
+ * dragon, grown by the afternoon), facing right; null for themes without one. Its wings beat in
+ * two frames and its fire (`.kd-fire`) is hidden until the desktop shows it.
+ */
+export function sceneFlyer(id: SceneId, look: SceneLook): SceneArt | null {
+  if (id !== "medieval") return null;
+  const p = paint(look);
+  return draw(SCENE_FLYER.width, SCENE_FLYER.height, "xMidYMid meet", () => medievalFlyer(p));
 }

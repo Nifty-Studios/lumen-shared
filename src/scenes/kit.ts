@@ -29,6 +29,26 @@ export interface SceneLook {
   day: number;
   month: number;
   weekday: number;
+  /** The sun: degrees above the horizon, and whether it is climbing (before noon, or after midnight). */
+  sun?: { altitude: number; rising: boolean };
+}
+
+/**
+ * The five parts of the day a story theme plays through (the Medieval theme's ballad): morning
+ * while the sun climbs, afternoon while it sinks, golden hour once it is low (under 12 degrees)
+ * in the evening, night from dusk until midnight, and the small hours from midnight until dawn.
+ * Worked out from the sun, so the moods in Settings show each.
+ */
+/** The width of the sidebar a theme can fill, in units (the desktop sidebar is as many pixels wide). */
+export const SCENE_PANEL_WIDTH = 272;
+
+export type DayPart = "morning" | "afternoon" | "golden" | "night" | "midnight";
+
+export function dayPart(look: Pick<SceneLook, "sun" | "daylight">): DayPart {
+  const altitude = look.sun?.altitude ?? (look.daylight > 0.5 ? 30 : -30);
+  const rising = look.sun?.rising ?? false;
+  if (altitude >= -4) return rising ? "morning" : altitude > 12 ? "afternoon" : "golden";
+  return rising ? "midnight" : "night";
 }
 
 export function seasonAt(now: number, latitude?: number | null): Season {
@@ -53,6 +73,7 @@ export function sceneLook(sky: SkyState, theme: ThemeTokens, animated = true, ex
     day: d.getDate(),
     month: d.getMonth(),
     weekday: d.getDay(),
+    sun: { altitude: sky.altitude, rising: sky.rising },
   };
 }
 
@@ -126,6 +147,11 @@ export interface Paint {
   move: (cls: string, origin?: [number, number], delay?: number, duration?: number, vars?: string) => string;
   /** Marks something the desktop lets you poke (it wiggles); "light" also switches the lights. */
   poke: (name: string) => string;
+  /**
+   * Marks a character the desktop lifts as one piece and plays a little story with when poked
+   * (the dragon flies, the knight bows). `at` is where it stands, in the drawing's units.
+   */
+  actor: (name: string, at: [number, number]) => string;
   /** Marks light that a poked lamp switches off. */
   light: string;
   look: SceneLook;
@@ -165,6 +191,7 @@ export function paint(look: SceneLook): Paint {
       return ` class="lm-${cls}"${style.length ? ` style="${style.join(";")}"` : ""}`;
     },
     poke: (name) => (look.animated ? ` data-poke="${name}"` : ""),
+    actor: (name, [x, y]) => (look.animated ? ` data-poke="${name}" data-actor="${name}" data-at="${n(x)} ${n(y)}" style="transform-origin:${n(x)}px ${n(y)}px"` : ""),
     light: look.animated ? ` class="lm-light"` : "",
     look,
   };
@@ -270,6 +297,52 @@ export const path = (d: string, fill: string, extra = "") => `<path d="${d}" fil
 export const stroke = (d: string, color: string, w = 1, extra = "") => `<path d="${d}" stroke="${color}" stroke-width="${n(w)}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
 export const circ = (x: number, y: number, r: number, fill: string, extra = "") => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}"${extra}/>`;
 export const ell = (x: number, y: number, rx: number, ry: number, fill: string, extra = "") => `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(rx)}" ry="${n(ry)}" fill="${fill}"${extra}/>`;
+
+/** Points along a smooth curve through `pts` (Catmull-Rom), `steps` per span. */
+export function spline(pts: [number, number][], steps = 8): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]!;
+    const p1 = pts[i]!;
+    const p2 = pts[i + 1]!;
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+    for (let j = 0; j < steps; j++) {
+      const t = j / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const at = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([at(p0[0], p1[0], p2[0], p3[0]), at(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(pts[pts.length - 1]!);
+  return out;
+}
+
+/** A smooth tapering shape along `pts` (a tail, a neck, a braid, a plume): `w0` wide at the start, `w1` at the end. */
+export function taper(pts: [number, number][], w0: number, w1: number, steps = 8): string {
+  const curve = spline(pts, steps);
+  const left: string[] = [];
+  const right: string[] = [];
+  curve.forEach(([x, y], i) => {
+    const [ax, ay] = curve[Math.max(0, i - 1)]!;
+    const [bx, by] = curve[Math.min(curve.length - 1, i + 1)]!;
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = -(by - ay) / len;
+    const ny = (bx - ax) / len;
+    const t = i / (curve.length - 1);
+    const w = (w1 + (w0 - w1) * Math.pow(1 - t, 0.85)) / 2;
+    left.push(`${n(x + nx * w)} ${n(y + ny * w)}`);
+    right.push(`${n(x - nx * w)} ${n(y - ny * w)}`);
+  });
+  return `M${left.join("L")}L${right.reverse().join("L")}Z`;
+}
+
+/** A tile `w` x `h` (user units) repeated across whatever is filled with the returned paint. */
+export function pattern(w: number, h: number, body: string) {
+  const id = `lm-g${++gradients}`;
+  pending.push(`<pattern id="${id}" width="${n(w)}" height="${n(h)}" patternUnits="userSpaceOnUse">${body}</pattern>`);
+  return `url(#${id})`;
+}
 
 /** Keeps what is drawn with the returned attribute inside `shape` (an SVG element). */
 export function clip(shape: string) {

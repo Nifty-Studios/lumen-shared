@@ -89,6 +89,11 @@ export interface SceneTint {
   paper?: [light: string, dark: string];
   /** Its ink (text) for light and dark. */
   ink?: [light: string, dark: string];
+  /**
+   * A theme that is always dark (Medieval): light mode only picks its lighter shade, the first
+   * paper, ink and accent, and the window stays dark.
+   */
+  night?: boolean;
 }
 
 /**
@@ -100,6 +105,9 @@ export interface SceneTint {
  * gives way to a celebration.
  */
 export function themeFor(sky: SkyState, dark: boolean, accentColor?: string | null, celebration?: Celebration | null, scene?: SceneTint | null): ThemeTokens {
+  /** Which of the theme's two shades to use: a night theme stays dark either way. */
+  const shade = dark ? 1 : 0;
+  if (scene?.night) dark = true;
   const w = hourWeights(sky);
   const d = sky.daylight;
   let top = hex(sky.skyTop);
@@ -149,17 +157,17 @@ export function themeFor(sky: SkyState, dark: boolean, accentColor?: string | nu
   let text: Rgb = dark ? mix(hex("#d9d5cc"), hex("#eeebe5"), d) : mix(hex("#3b342c"), hex("#2a2926"), d);
   if (scene?.paper) {
     // Dark paper lifts a touch by day and settles at night; light paper warms after dark.
-    const paper = hex(scene.paper[dark ? 1 : 0]);
+    const paper = hex(scene.paper[shade]);
     base = mix(base, dark ? scale(paper, lerp(0.82, 1.12, d)) : mix(paper, hex(scene.tint[2]), (1 - d) * 0.08), 0.86);
   }
-  if (scene?.ink) text = mix(text, hex(scene.ink[dark ? 1 : 0]), 0.85);
+  if (scene?.ink) text = mix(text, hex(scene.ink[shade]), 0.85);
   const picked = accentColor && isHexColor(accentColor) ? customAccent(accentColor, dark) : undefined;
   const accent = picked
     ? picked
     : celebration
     ? hex(celebration.accent[dark ? 1 : 0])
     : scene
-    ? hex(scene.accent[dark ? 1 : 0])
+    ? hex(scene.accent[scene.night ? shade : dark ? 1 : 0])
     : dark
     ? blend(w, { night: hex("#a99cff"), dawn: hex("#f08fb0"), golden: hex("#f2aa5c"), day: hex("#6cb2ff") })
     : blend(w, { night: hex("#6c5fd3"), dawn: hex("#d0577f"), golden: hex("#c4741c"), day: hex("#2f7bd6") });
