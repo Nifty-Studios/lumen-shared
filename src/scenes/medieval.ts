@@ -228,8 +228,16 @@ function frames(c: Ctx, pics: Pix[], ox: number, oy: number, period: number, del
   const write = (px: Pix) => (lit ? out(c, px, ox, oy) : glow(c, px, ox, oy));
   if (!c.animated) return write(pics[0]!);
   const cls = pics.length === 4 ? "px-f4" : pics.length === 3 ? "px-f3" : "px-f2";
-  return pics.map((px, i) => `<g${c.p.move(cls, undefined, delay + (i * period) / pics.length, period)}>${write(px)}</g>`).join("");
+  return pics.map((px, i) => `<g${c.p.move(cls, undefined, delay + turnAt(i, pics.length, period), period)}>${write(px)}</g>`).join("");
 }
+
+/**
+ * The delay that makes picture `i` of `n` show `i`-th in the round. `move` writes delays
+ * negative (the round has already run that long), so picture i shows when its round reaches
+ * the start again: after (n - i) / n of the period. Counting up instead plays them backwards
+ * (the snowman came down a ball at a time).
+ */
+const turnAt = (i: number, n: number, period: number) => (((n - i) % n) * period) / n;
 
 /** Something that drifts off and fades, a pixel at a time (notes, embers, smoke, leaves, sleep). */
 function drift(c: Ctx, body: string, dx: number, dy: number, duration: number, delay: number, cls = "rise"): string {
@@ -480,6 +488,8 @@ function flames(c: Ctx): string {
 // ---- the knight ------------------------------------------------------------------------------
 
 type KnightState = "fine" | "wounded" | "battered";
+/** Playing his harp, on guard with his sword, or dancing (hands held out, or one raised for her twirl). */
+type KnightPose = "harp" | "guard" | "hands" | "lift";
 
 /** Where the harp's neck runs, for the tops of its strings. */
 function neckAt(x: number): number {
@@ -502,12 +512,13 @@ function neckAt(x: number): number {
  * afternoon; by golden hour his cape is in holes and half his helm is broken away, so you see
  * his face. Wounds go in `blood` (they keep their red at every hour).
  */
-function knightStanding(state: KnightState, pose: "harp" | "guard" = "harp"): { body: Pix; hands: Pix[]; blood: Pix } {
+function knightStanding(state: KnightState, pose: KnightPose = "harp"): { body: Pix; hands: Pix[]; blood: Pix } {
   const k = new Pix(40, 60);
   const S = STEEL;
   const B = BLUE;
   const battered = state === "battered";
   const guard = pose === "guard";
+  const dancing = pose === "hands" || pose === "lift";
   // His cape, behind him from the shoulders to the calves, falling in folds.
   k.poly(
     [
@@ -598,11 +609,37 @@ function knightStanding(state: KnightState, pose: "harp" | "guard" = "harp"): { 
   k.ellipse(25.5, 23, 4.5, 3.8, shade(S, 21, 19.2, 9, 7.6));
   // The near arm comes down from the shoulder and across to the strings; the far one reaches up.
   k.rect(24, 25, 4, 6, cols(S, 24, [3, 3, 2, 1]));
-  k.rect(12, 30, 14, 4, rows(S, 30, [4, 4, 3, 1]));
-  k.set(24, 30, S[5]!).set(25, 30, S[5]!);
-  // On guard, the far arm comes down to the sword's grip instead of up to the strings.
-  if (guard) k.line(13, 24.5, 10.5, 28.5, 2.5, S[2]!);
-  else k.line(13, 24.5, 9, 25.5, 2.5, S[2]!);
+  if (pose === "hands") {
+    // Dancing, both hands held out to her: the near arm reaching forward past his chest, the
+    // far one beside it a little higher, gauntlets open.
+    k.rect(6, 30, 20, 3, rows(S, 30, [4, 3, 1]));
+    k.set(24, 30, S[5]!).set(25, 30, S[5]!);
+    k.line(13, 24.5, 6, 26.5, 2.5, S[2]!);
+    k.rect(3, 29, 4, 4, S[4]!).set(3, 29, S[5]!).set(4, 29, S[5]!).rect(3, 32, 4, 1, S[2]!);
+    k.rect(3, 25, 3, 3, S[3]!).set(3, 25, S[4]!);
+  } else if (pose === "lift") {
+    // His far hand raised high and forward for her to twirl under; the near one on his belt.
+    k.rect(19, 30, 8, 3, rows(S, 30, [4, 3, 1]));
+    k.set(24, 30, S[5]!).set(25, 30, S[5]!);
+    k.rect(18, 31, 3, 3, S[4]!).set(18, 31, S[5]!);
+    k.taper(
+      [
+        [13, 24.5],
+        [8.5, 18],
+        [6.5, 12],
+      ],
+      2.6,
+      2.2,
+      S[2]!,
+    );
+    k.rect(4, 8, 4, 4, S[4]!).set(4, 8, S[5]!).set(5, 8, S[5]!).rect(4, 11, 4, 1, S[2]!);
+  } else {
+    k.rect(12, 30, 14, 4, rows(S, 30, [4, 4, 3, 1]));
+    k.set(24, 30, S[5]!).set(25, 30, S[5]!);
+    // On guard, the far arm comes down to the sword's grip instead of up to the strings.
+    if (guard) k.line(13, 24.5, 10.5, 28.5, 2.5, S[2]!);
+    else k.line(13, 24.5, 9, 25.5, 2.5, S[2]!);
+  }
   // The great helm: an eye slit, breaths, rivets, and a gold cross down the face.
   k.rect(12, 7, 13, 13, cols(S, 12, [3, 4, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 1]));
   k.rect(13, 6, 11, 1, cols(S, 13, [4, 5, 6, 5, 4, 4, 3, 3, 2, 2, 1]));
@@ -707,6 +744,8 @@ function knightStanding(state: KnightState, pose: "harp" | "guard" = "harp"): { 
     k.set(7, 27, INK).set(7, 28, INK).set(7, 30, INK).set(7, 31, INK).set(7, 32, INK);
     return { body: k, hands: [], blood };
   }
+  // Dancing in the mud: no harp, and the mud up his legs.
+  if (dancing) return { body: mudOn(k, 50), hands: [], blood };
   // The harp: a gilded neck, a wooden pillar in front, the soundbox against his chest.
   k.taper(
     [
@@ -1190,12 +1229,269 @@ function lookAround(c: Ctx, body: Pix, blood: Pix, ox: number, oy: number, perio
   return sides.map((v, i) => `<g${c.p.move("px-f2", undefined, (i * period) / 2, period)}>${out(c, v.body, ox, oy)}${glow(c, v.blood, ox, oy)}</g>`).join("");
 }
 
-/** Footprints in the snow, two by two, from her door out across the grass. */
-function footprints(px: Pix, from: number, to: number, top: (x: number) => number) {
+/** Footprints from her door out across the grass, two by two: in the snow, or muddy in a storm. */
+function footprints(px: Pix, from: number, to: number, top: (x: number) => number, pal: readonly [string, string] = ["#9aa8c0", "#aeb9cd"]) {
   for (let x = from, i = 0; x < to; x += 5, i++) {
     const y = Math.round(top(x));
-    px.set(x, y + (i % 2), "#9aa8c0").set(x + 1, y + (i % 2), "#aeb9cd");
+    px.set(x, y + (i % 2), pal[0]).set(x + 1, y + (i % 2), pal[1]);
   }
+}
+
+// ---- the storm dance -------------------------------------------------------------------------
+// In a heavy storm while the characters are out, she comes down from her tower and the two of
+// them dance in the mud under the oak: hands held, a twirl under his raised arm, a hop that
+// sends the mud flying. The dragon dances beside them. As with the snow day, nothing else about
+// the hour changes: his wounds, the helm and the cape, the dragon's size, her tears.
+
+const MUD = ["#24160e", "#3a2414", "#563620", "#74502e", "#94703e"];
+/** Dance hall rhythm: one round of four beats. */
+const BEAT_ROUND = 2.4;
+
+/** A heavy storm while they're out: the dance in the mud, her window empty. */
+const stormDance = (c: Ctx) => awake(c.part) && c.p.look.storm && !c.p.look.snow;
+
+/** Mud splashed up a figure from `fromY` down, thicker toward the ground (not on the outline). */
+function mudOn(px: Pix, fromY: number): Pix {
+  for (let y = fromY; y < px.h; y++) {
+    const k = ((y - fromY + 1) / (px.h - fromY + 1)) * 0.7;
+    for (let x = 0; x < px.w; x++) {
+      const col = px.get(x, y);
+      if (!col || col === INK) continue;
+      if ((hash(x * 7 + 3, y * 13 + 1) % 100) / 100 < k) px.set(x, y, MUD[1 + (hash(x, y * 3) % 3)]!);
+    }
+  }
+  return px;
+}
+
+/** The meadow churned to mud between x0 and x1: ragged ends, ruts full of rain, footprints. */
+function mudGround(px: Pix, top: (x: number) => number, x0: number, x1: number) {
+  for (let x = x0; x < x1; x++) {
+    const edge = Math.min(x - x0, x1 - 1 - x);
+    const t = Math.round(top(x));
+    const depth = edge < 3 ? edge + 1 : 4 + (hash(x, 41) % 2);
+    for (let d = 0; d < depth; d++) {
+      if (edge < 4 && hash(x, d + 50) % 3 === 0) continue;
+      const lit = d === 0 ? 3 : d === 1 ? 2 : 1;
+      px.set(x, t + d, MUD[clampI(lit + (hash(x, t + d) % 7 === 0 ? 1 : 0) - (hash(x * 3, d) % 9 === 0 ? 1 : 0), 0, MUD.length - 1)]!);
+    }
+  }
+  // Rain standing in the ruts, the sky caught along their near edge.
+  for (let x = x0 + 5 + (hash(x0, 3) % 6); x < x1 - 8; x += 13 + (hash(x, 17) % 9)) {
+    const w = 4 + (hash(x, 19) % 5);
+    const t = Math.round(top(x + w / 2));
+    for (let i = 0; i < w; i++) {
+      const e = i === 0 || i === w - 1;
+      px.set(x + i, t, e ? MUD[0]! : i < w / 3 ? "#8ea4c0" : "#4e6284");
+      if (!e) px.set(x + i, t + 1, i === 1 || i === w - 2 ? MUD[0]! : "#3a4a64");
+    }
+  }
+  // Footprints pressed into it.
+  for (let x = x0 + 3; x < x1 - 3; x += 7) {
+    const t = Math.round(top(x));
+    if (hash(x, 23) % 3) px.set(x, t + 1, MUD[0]!).set(x + 1, t + 1, MUD[0]!);
+  }
+}
+
+/**
+ * The princess dancing, facing right (it's mirrored to face him): "hands" holds both hands out
+ * to him; "twirl" spins under his raised hand, her skirt flaring and her hair swinging out. No
+ * cloak in the rain, mud up her hem, and her tears as the hour has them. 26 x 50 (the top four
+ * rows are for the raised hand).
+ */
+function princessDance(pose: "hands" | "twirl", part: DayPart): Pix {
+  const g = new Pix(26, 50);
+  const twirl = pose === "twirl";
+  // The far arm: out behind her for balance in the twirl, else held out to him.
+  const far: Pt[] = twirl
+    ? [
+        [10.5, 20],
+        [6, 23],
+        [2.5, 25],
+      ]
+    : [
+        [10.5, 20],
+        [15, 21],
+        [19.5, 21.5],
+      ];
+  g.taper(far, 2.4, 2, GOWN[1]!);
+  g.ellipse(far[2]![0], far[2]![1], 1.2, 1.2, PSKIN[0]!);
+  // Her hair down her back, swinging out as she spins.
+  g.taper(
+    twirl
+      ? [
+          [9.5, 12],
+          [5, 17],
+          [1.5, 22],
+        ]
+      : [
+          [9.5, 12],
+          [8.5, 20],
+          [8, 28],
+        ],
+    4.4,
+    twirl ? 2 : 3,
+    (x, y) => ramp(PHAIR, 0.9 - (y - 12) / 30 - (x - 4) / 16, x, y),
+  );
+  // The skirt, full, flaring out in the twirl (her stockings and slippers show under it).
+  if (twirl) {
+    g.rect(10, 45, 2, 3, LINEN[2]!).rect(14, 45, 2, 3, LINEN[3]!);
+    g.rect(9, 48, 4, 2, GOWN[0]!).rect(14, 48, 4, 2, GOWN[0]!);
+  } else g.rect(7, 49, 4, 1, GOWN[0]!).rect(13, 49, 4, 1, GOWN[0]!);
+  const skirt: Pt[] = twirl
+    ? [
+        [8.5, 27],
+        [15.5, 27],
+        [21, 35],
+        [25, 43],
+        [23, 45],
+        [2, 45],
+        [0, 43],
+        [4, 35],
+      ]
+    : [
+        [8.5, 27],
+        [15.5, 27],
+        [19, 37],
+        [21, 48],
+        [3, 48],
+        [5.5, 37],
+      ];
+  const hem = twirl ? 44 : 47;
+  g.poly(skirt, (x, y) => {
+    const t = (y - 27) / (hem - 27);
+    const spread = twirl ? 1.6 : 0.9;
+    const fold = [10, 13.5, 17].some((f) => x === Math.round(f + (f - 12) * t * spread));
+    if (y >= hem) return y === hem ? GOLD[3]! : GOWN[0]!;
+    return fold ? GOWN[1]! : ramp(GOWN, 1.02 - t * 0.35 - (x - 3) / 30, x, y);
+  });
+  // Her bodice, a gold sash at the waist, a lace collar.
+  g.poly(
+    [
+      [9, 18],
+      [15, 18],
+      [15.5, 27],
+      [8.5, 27],
+    ],
+    shade(GOWN, 8.5, 18, 7, 9, 0.5, 0.15),
+  );
+  g.rect(9, 26, 7, 1, rows(GOLD, 26, [3])).set(9, 26, GOLD[4]!);
+  g.rect(10, 18, 5, 1, LINEN[4]!).set(14, 18, LINEN[3]!);
+  // Her face turned to him (up to his hand in the twirl), her crown.
+  g.rect(12, 15, 2, 3, PSKIN[0]!);
+  g.ellipse(11.5, 11, 4.2, 4.4, shade(PHAIR, 7, 6.5, 9, 9, 0.4, 0.15));
+  g.ellipse(13.6, 12.6, 2.8, 3.3, (x, y) => PSKIN[x > 14 ? 2 : y > 14 ? 0 : 1]!);
+  g.rect(11, 8, 6, 2, (x) => PHAIR[x < 14 ? 2 : 3]!).set(16, 10, PHAIR[2]!);
+  g.set(16, 13, PSKIN[1]!);
+  g.set(15, 12, "#2a1830").set(15, 14, "#f0a0a8").set(15, 15, "#c04a62");
+  // The story doesn't stop for the rain: her tear from the afternoon, running by golden hour.
+  if (part !== "morning") g.set(15, 13, "#9fd0ff");
+  if (part === "golden") g.set(16, 14, "#9fd0ff");
+  g.rect(9.5, 6, 5, 1, GOLD[3]!).set(10, 5, GOLD[4]!).set(12, 5, GOLD[4]!).set(12, 4, GOLD[5]!).set(14, 5, GOLD[4]!);
+  g.set(12, 6, BLOOD[3]!);
+  // The near arm: raised high to his hand in the twirl, else held out to him.
+  const near: Pt[] = twirl
+    ? [
+        [14, 19],
+        [16, 10],
+        [17.5, 1.5],
+      ]
+    : [
+        [14, 19],
+        [17.5, 20],
+        [21, 20.5],
+      ];
+  g.taper(near, 2.8, 2.4, (x, y) => ramp(GOWN, 0.95 - (y - 4) / 30, x, y));
+  g.ellipse(near[2]![0] + 0.4, near[2]![1] + 0.2, 1.3, 1.3, (x) => PSKIN[x <= near[2]![0] ? 2 : 1]!);
+  g.outline(INK);
+  return mudOn(g, twirl ? 38 : 41);
+}
+
+/** A picture and its mirror image (somebody turned the other way). */
+const mirrored = (px: Pix) => new Pix(px.w, px.h).stamp(px, 0, 0, true);
+
+interface Beat {
+  body: Pix;
+  /** Kept red at every hour (his wounds). */
+  blood?: Pix;
+  x: number;
+  y: number;
+}
+
+/** Somebody dancing: one picture per beat, where they are on that beat, in time with the others. */
+function dance(c: Ctx, beats: Beat[], period = BEAT_ROUND): string {
+  const write = (b: Beat) => out(c, b.body, b.x, b.y) + (b.blood ? glow(c, b.blood, b.x, b.y) : "");
+  if (!c.animated) return write(beats[0]!);
+  const cls = beats.length === 4 ? "px-f4" : beats.length === 3 ? "px-f3" : "px-f2";
+  return beats.map((b, i) => `<g${c.p.move(cls, undefined, turnAt(i, beats.length, period), period)}>${write(b)}</g>`).join("");
+}
+
+/**
+ * The dragon dancing at its size for the hour: the little ones hop and turn about; the grown
+ * one, lying behind them, bobs its great head to the beat. Returns the drawing and its middle.
+ */
+function dragonDance(c: Ctx, x: number, gy: number): { svg: string; at: Pt } {
+  const make = () => (c.part === "morning" ? dragonBaby() : c.part === "afternoon" ? dragonYoung() : dragonGrown());
+  const { w, h } = make();
+  const y = gy - h + 1;
+  const beats: Beat[] =
+    c.part === "golden"
+      ? [
+          { body: make(), x, y },
+          { body: make(), x, y: y - 1 },
+          { body: make(), x, y },
+          { body: make(), x, y: y - 1 },
+        ]
+      : [
+          { body: make(), x, y },
+          { body: make(), x, y: y - 2 },
+          { body: mirrored(make()), x, y },
+          { body: mirrored(make()), x, y: y - 2 },
+        ];
+  // Its pivot where the sitting dragon of that size has it, so a poke turns it about the same spot.
+  const at: Pt = c.part === "golden" ? [(x + 60) * c.u, (y + 38) * c.u] : [(x + w / 2) * c.u, (gy - h / 2) * c.u];
+  return { svg: dance(c, beats), at };
+}
+
+/** Mud kicked up as they land, on the third beat. */
+function splashes(c: Ctx, feet: readonly Pt[]): string {
+  if (!c.animated) return "";
+  return feet
+    .map(([x, y], i) => {
+      const drop = new Pix(2, 2).set(0, 0, MUD[3]!).set(1, 0, MUD[2]!).set(0, 1, MUD[2]!);
+      const dx = (i % 2 ? 3 : -3) * c.u;
+      return `<g${c.p.move("px-splash", undefined, BEAT_ROUND / 2, BEAT_ROUND, `--dx:${dx}px;--dy:${-5 * c.u}px;--n:5`)}>${out(c, drop, x, y)}</g>`;
+    })
+    .join("");
+}
+
+/** The little dragon for the corner, facing left: horns, a wing up, a curled tail, two feet. */
+const DRAGON_SMALL = [
+  "..h.h......",
+  ".rrrr......",
+  "rrerr..w...",
+  ".rrr..ww...",
+  "...rrwww...",
+  "...rrrww..t",
+  "...rbbrrr.t",
+  "...rbbrrrt.",
+  "....f..f...",
+];
+
+/** The two of them small, for the corner: she spins, the little dragon hops beside her. */
+function stormDanceSmall(c: Ctx, gx: number, dx: number, base: number): string {
+  const key = { j: GOLD[4]!, y: PHAIR[2]!, K: PSKIN[1]!, e: "#2a1830", F: GOLD[3]!, P: GOWN[3]!, Q: GOWN[2]!, c: GOWN[2]!, M: PSKIN[1]! };
+  const girl = (i: number) => {
+    const px = grid(PRINCESS_SMALL[0]!, key);
+    if (c.part !== "morning") px.set(6, 5, "#9fd0ff");
+    mudOn(px.outline(INK), 13);
+    return i % 2 ? mirrored(px) : px;
+  };
+  const drake = () => grid(DRAGON_SMALL, { h: BONE[3]!, r: SCALE[3]!, e: "#f2c84a", w: WING[2]!, b: BELLY[2]!, t: SCALE[2]!, f: SCALE[1]! }).outline(DRAGON_INK);
+  const gy = base - 16;
+  const dy = base - 9;
+  const her = dance(c, [0, 1, 0, 1].map((i, k) => ({ body: girl(i), x: gx + (k === 2 ? 1 : 0), y: gy - (k === 2 ? 1 : 0) })));
+  const it = dance(c, [0, 1, 0, 1].map((hop, k) => ({ body: k > 1 ? mirrored(drake()) : drake(), x: dx, y: dy - hop })));
+  return `<g${c.p.actor("princess", [(gx + 5) * c.u, (gy + 8) * c.u])}>${her}</g><g${c.p.actor("dragon", [(dx + 5) * c.u, (dy + 4) * c.u])}>${it}</g>`;
 }
 
 // ---- the dragon ------------------------------------------------------------------------------
@@ -2415,15 +2711,19 @@ export function medievalCorner(p: Paint): string {
   hills.map(c.grade);
   const px = new Pix(W, H);
   meadow(c, px, ground);
-  flowers(c, px, ground, 4, x0 - 6, 7, 3);
+  // On a snow day she builds her snowman at the tower's foot, where the middle bush grows; in a
+  // storm she dances there in the mud with the little dragon.
+  const snowy = snowDay(c);
+  const stormy = stormDance(c);
+  flowers(c, px, ground, 4, stormy ? 40 : x0 - 6, 7, 3);
   flowers(c, px, ground, x0 + tw + 3, W - 2, 6, 4);
   const embers = new Pix(W, H);
-  // On a snow day she builds her snowman at the tower's foot, where the middle bush grows.
-  const snowy = snowDay(c);
+  if (stormy) mudGround(px, ground, 44, 86);
   shrubs.forEach((b, i) => {
-    if (!(snowy && i === 1)) bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, part === "midnight" ? "burnt" : part === "night" && i < 2 ? "burning" : "leaf", embers);
+    if (!((snowy || stormy) && i === 1)) bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, part === "midnight" ? "burnt" : part === "night" && i < 2 ? "burning" : "leaf", embers);
   });
   if (snowy) footprints(px, 74, x0 + 4, ground);
+  else if (stormy) footprints(px, 78, x0 + 4, (x) => ground(x) + 2, [MUD[2]!, MUD[3]!]);
   festive(c, px, 74, ground(74) + 1);
   const t = tower(c, px, x0, tw, top, base);
   lightUp(c, px);
@@ -2435,6 +2735,8 @@ export function medievalCorner(p: Paint): string {
     const small = snowDaySmall(part);
     s += frames(c, [small.man[0]!, small.man[1]!, small.man[2]!], 66, ground(70) - 11, 9);
     s += `<g${p.actor("princess", [57 * c.u, (ground(56) - 8) * c.u])}>${frames(c, small.girl, 52, ground(56) - 15, 1.6)}</g>`;
+  } else if (stormy) {
+    s += stormDanceSmall(c, 52, 68, ground(60) + 1);
   } else if (awake(part)) {
     const girl = grid(PRINCESS, { j: GOLD[4]!, i: GOLD[3]!, Y: "#f2cf62", y: "#d49a34", z: "#9a5e1e", K: "#efb894", k: "#cf8a68", e: "#2a1830", m: "#c04a62", P: "#e584b0", Q: "#bd4f8c", R: "#8a2f6c", S: "#561e4c" });
     if (part !== "morning") girl.set(8, 5, "#9fd0ff");
@@ -2492,7 +2794,13 @@ export function medievalRail(p: Paint, height: number): string {
   if (lit) c.fires.push({ x: hook[0], y: hook[1] + 9, r: 24 });
   const px = new Pix(W, RH);
   meadow(c, px, ground, 0, W);
-  flowers(c, px, ground, 6, W - 4, 9, 13);
+  // In the storm dance the ground under the oak is churned to mud, and no flowers grow in it.
+  const stormy = stormDance(c);
+  const [mud0, mud1] = [12, 110];
+  if (stormy) {
+    mudGround(px, ground, mud0, mud1);
+    flowers(c, px, ground, mud1, W - 4, 9, 13);
+  } else flowers(c, px, ground, 6, W - 4, 9, 13);
   const embers = new Pix(W, RH);
   if (part === "night" || late) bush(c, px, 20, gy + 1, 16, 9, late ? "burnt" : "burning", embers);
   else bush(c, px, 18, gy + 1, 14, 8);
@@ -2548,12 +2856,31 @@ export function medievalRail(p: Paint, height: number): string {
   if (lit || late) s += eyes(c, tx + 2, gy - 41, 1.3);
   if (!late) s += crown(c, W, RH, tx, gy);
   if (!late) s += hangingLantern(c, hook[0], hook[1], lit, W, RH);
-  s += windGrass(c, W, ground, 7, 17);
+  s += stormy ? windGrass(c, W, ground, 7, 17, 0, mud0) + windGrass(c, W, ground, 7, 17, mud1, W) : windGrass(c, W, ground, 7, 17);
   // The story at this hour.
   if (awake(part)) {
     const kx = 30;
     const ky = gy - 59;
-    if (part === "golden") {
+    if (stormy) {
+      // The dance: the dragon first (lying behind them at golden hour), then the two of them,
+      // facing each other, in time: hands held, a twirl, a hop that splashes, a twirl.
+      const dragon = dragonDance(c, part === "golden" ? 2 : part === "morning" ? 86 : 84, gy);
+      s += `<g${p.actor("dragon", dragon.at)}>${dragon.svg}</g>`;
+      const state: KnightState = part === "morning" ? "fine" : part === "afternoon" ? "wounded" : "battered";
+      const him = (pose: KnightPose, x: number, hop = 0): Beat => {
+        const k = knightStanding(state, pose);
+        return { body: mirrored(k.body), blood: mirrored(k.blood), x, y: ky - hop };
+      };
+      const her = (pose: "hands" | "twirl", x: number, hop = 0): Beat => ({ body: mirrored(princessDance(pose, part)), x, y: gy - 49 - hop });
+      s += `<g${p.actor("knight", [44 * c.u, (ky + 26) * c.u])}>${dance(c, [him("hands", 22), him("lift", 22), him("hands", 26, 2), him("lift", 26)])}</g>`;
+      s += `<g${p.actor("princess", [66 * c.u, (gy - 26) * c.u])}>${dance(c, [her("hands", 53), her("twirl", 49), her("hands", 57, 2), her("twirl", 53)])}</g>`;
+      s += splashes(c, [
+        [42, gy - 2],
+        [50, gy - 2],
+        [64, gy - 2],
+        [74, gy - 2],
+      ]);
+    } else if (part === "golden") {
       // The dragon, full grown, lying behind him; smoke curls from its nostrils.
       const d = dragonGrown();
       const dx = 2;
@@ -2567,13 +2894,15 @@ export function medievalRail(p: Paint, height: number): string {
       s += `<g${p.actor("dragon", [(dx + 60) * c.u, (dy + 38) * c.u])}>${body}</g>`;
     }
     // Wounded or not, as the hour has him: on a snow day he only puts the harp down and stands guard.
-    const kn = knightStanding(part === "morning" ? "fine" : part === "afternoon" ? "wounded" : "battered", snowy ? "guard" : "harp");
-    const who = snowy
-      ? lookAround(c, snowOn(kn.body, 30), kn.blood, kx, ky, 5.6)
-      : out(c, kn.body, kx, ky) + frames(c, kn.hands, kx, ky, 1.2) + glow(c, kn.blood, kx, ky);
-    s += `<g${p.actor("knight", [(kx + 20) * c.u, (ky + 26) * c.u])}>${who}</g>`;
-    if (!snowy) s += song(c, kx + 8, ky + 18);
-    if (part !== "golden") {
+    if (!stormy) {
+      const kn = knightStanding(part === "morning" ? "fine" : part === "afternoon" ? "wounded" : "battered", snowy ? "guard" : "harp");
+      const who = snowy
+        ? lookAround(c, snowOn(kn.body, 30), kn.blood, kx, ky, 5.6)
+        : out(c, kn.body, kx, ky) + frames(c, kn.hands, kx, ky, 1.2) + glow(c, kn.blood, kx, ky);
+      s += `<g${p.actor("knight", [(kx + 20) * c.u, (ky + 26) * c.u])}>${who}</g>`;
+      if (!snowy) s += song(c, kx + 8, ky + 18);
+    }
+    if (part !== "golden" && !stormy) {
       const d = part === "morning" ? dragonBaby() : dragonYoung();
       // On a snow day the snowman takes its spot, and the dragon keeps by the knight's back.
       const dx = snowy ? (part === "morning" ? 6 : 0) : part === "morning" ? 78 : 76;
@@ -2967,8 +3296,9 @@ export function medievalPanel(p: Paint, height: number): string {
   // The meadow at its foot, flowers, a stone or two, the bushes.
   meadow(c, px, ground);
   flowers(c, px, ground, 4, W - 3, 6, 19);
-  // She's gone down to build her snowman: her footprints lead away from the door.
+  // She's gone down to build her snowman, or to dance in the storm: her footprints lead away from the door.
   if (snowDay(c)) footprints(px, door.x + door.w - 6, W, ground);
+  else if (stormDance(c)) footprints(px, door.x + door.w - 6, W, (x) => ground(x) + 2, [MUD[2]!, MUD[3]!]);
   const embers = new Pix(W, PH);
   shrubs.forEach((b, i) => bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, late ? "burnt" : burning.includes(i) ? "burning" : "leaf", embers));
   festive(c, px, 62, ground(62) + 1);
@@ -3000,8 +3330,8 @@ export function medievalPanel(p: Paint, height: number): string {
   s += px.svg(0, 0, c.u) + glow(c, embers);
   if (late) s += mouldLayer(c, W, PH, win, sill);
 
-  // Who is (or isn't) at the window (on a snow day she's out under the oak).
-  if (awake(part) && !snowDay(c)) {
+  // Who is (or isn't) at the window (on a snow day or in a storm she's out under the oak).
+  if (awake(part) && !snowDay(c) && !stormDance(c)) {
     const girl = grid(PRINCESS, { j: GOLD[4]!, i: GOLD[3]!, Y: "#f2cf62", y: "#d49a34", z: "#9a5e1e", K: "#efb894", k: "#cf8a68", e: "#2a1830", m: "#c04a62", P: "#e584b0", Q: "#bd4f8c", R: "#8a2f6c", S: "#561e4c" });
     if (part !== "morning") girl.set(8, 5, "#9fd0ff");
     if (part === "golden") girl.set(8, 6, "#9fd0ff");

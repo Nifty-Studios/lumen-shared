@@ -23,6 +23,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       { title: "Privacy and terms", body: "Settings > About has the privacy policy, the terms, the open-source software Lumen is made with, and where its code lives." },
       { title: "Read on paper or on your theme", body: "PDFs, Word files and books now have a Paper / Theme switch at the top. On the theme, the white page turns to glass and the text takes your theme's colors. Pages with photos or colorful diagrams don't recolor well, so Lumen marks them and keeps them on paper, unless you ask for that page on the theme." },
       { title: "Open ePub books", body: "Open an .epub from Notes and it becomes a book you can read and mark up in Lumen, with its chapters in order and its pictures kept. The original file stays with it." },
+      { title: "Dancing in the storm", body: "In the Medieval theme, a heavy storm by day brings the princess down from her tower to dance in the mud with the knight, and the dragon joins in. Tap the dragon and it still flies off breathing fire, then comes back to the dance. On snow days the snowman now goes up a ball at a time instead of coming down." },
     ],
   },
   {

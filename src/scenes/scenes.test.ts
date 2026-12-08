@@ -148,6 +148,31 @@ describe("scenes", () => {
     expect(sceneRail("medieval", at("day", "snow", true, false), 900).svg).not.toMatch(/lm-/);
   });
 
+  it("brings them out to dance in the mud in a storm, without changing where the story is", () => {
+    const wounds = /fill="#(b41a20|e0342e|7e0f16)"/;
+    const count = (svg: string, who: string) => (svg.match(new RegExp(`data-actor="${who}"`, "g")) ?? []).length;
+    for (const time of ["dawn", "day", "golden"] as const) {
+      const clear = sceneRail("medieval", at(time, "clear", true), 900).svg;
+      const stormy = sceneRail("medieval", at(time, "storm", true), 900).svg;
+      // She comes down from her tower to dance with him, and the dragon joins in.
+      expect(count(stormy, "princess")).toBe(1);
+      expect(count(stormy, "knight")).toBe(1);
+      expect(scenePanel("medieval", at(time, "storm", true), 900)!.svg).not.toMatch(/data-actor="princess"/);
+      expect(sceneCorner("medieval", at(time, "storm", true)).svg).toMatch(/data-actor="princess"/);
+      // His wounds and the dragon stay as the hour has them.
+      expect(wounds.test(stormy)).toBe(wounds.test(clear));
+      expect(count(stormy, "dragon")).toBe(count(clear, "dragon"));
+      expect(stormy).toMatch(/lm-px-f4/);
+      expect(stormy).toMatch(/lm-px-splash/);
+      // Rain alone doesn't bring them out: only a heavy storm.
+      expect(sceneRail("medieval", at(time, "rain", true), 900).svg).not.toMatch(/data-actor="princess"/);
+    }
+    // After dark nobody dances.
+    for (const time of ["night", "midnight"] as const) expect(sceneRail("medieval", at(time, "storm", true), 900).svg).not.toMatch(/data-actor="princess"/);
+    // Still art holds one step of the dance.
+    expect(sceneRail("medieval", at("day", "storm", true, false), 900).svg).not.toMatch(/lm-/);
+  });
+
   it("fills the sidebar and brings its own rain only where a theme draws them", () => {
     expect(sceneHasPanel("medieval")).toBe(true);
     expect(sceneHasWeather("medieval")).toBe(true);
