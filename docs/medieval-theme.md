@@ -43,6 +43,23 @@ her tears from the afternoon on. The corner (Settings and the phone) has a small
 the tower's foot. Still art shows the finished snowman. `scenes.test.ts` checks that the snow day
 changes none of the story.
 
+**The storm dance** (`stormDance(c)`: a heavy storm, not plain rain, in the morning, afternoon or
+golden hour; snow wins if both) follows the same rule. She comes down from her tower (window
+empty, muddy footprints from the door) and the two of them dance in the mud under the oak, facing
+each other: hands held, a twirl under his raised hand, a hop that kicks up mud (`px-splash`), a
+twirl. The four beats are `dance(c, beats)`: each beat a picture *and* a position, all on one
+2.4 s round (`BEAT_ROUND`), so the three dancers stay in time. The knight's poses are
+`knightStanding(state, "hands" | "lift")` (no harp, mud up his legs) mirrored to face right; hers
+are `princessDance("hands" | "twirl", part)` mirrored to face left (no cloak in the rain, mud on
+the hem, her tears as the hour has them). The dragon dances at its size for the hour
+(`dragonDance`): baby and young hop and turn about, the grown one lies behind them and nods. It
+is still `p.actor("dragon")`, so a tap flies it with fire from the afternoon on and it lands back
+in the dance. The ground between x 12 and 110 is churned to mud (`mudGround`: ruts full of rain,
+footprints). His wounds, helm, cape, the blood on the grass, the dragon's size and her tears stay
+as the hour has them, and `scenes.test.ts` checks it. The knight's tap sends hearts but no notes
+(no harp). The corner has her small, spinning, with a little dragon (`stormDanceSmall`,
+`DRAGON_SMALL`).
+
 ## 2. The pieces and where they sit
 
 The registry (`shared/src/scenes/index.ts`) gives every theme the same slots, and two optional
@@ -165,8 +182,10 @@ look is animated (with motion set to "still" the art has no classes at all). The
 
 | Helper (medieval.ts) | Class | What it does |
 |---|---|---|
-| `frames(c, pics, ...)` | `px-f2` / `px-f3` / `px-f4` | Two to four pictures of one thing take turns (flames, flags, the strumming hand, a swinging lantern, the grazing horse, the snowman going up) |
+| `frames(c, pics, ...)` | `px-f2` / `px-f3` / `px-f4` | Two to four pictures of one thing take turns, in the order listed (flames, flags, the strumming hand, a swinging lantern, the grazing horse, the snowman going up). `move` writes delays negative, so picture i gets `turnAt(i, n, period)`; counting up instead plays them backwards |
 | `lookAround(c, body, blood, ...)` | `px-f2` | A figure and its mirror image take turns: the knight on guard looking left, then right |
+| `dance(c, beats)` | `px-f2` / `px-f4` | Like `frames`, but every beat also has its own position: dancers step and hop in time with each other |
+| `splashes(c, feet)` | `px-splash` | Mud kicked up on the hop, once a round |
 | `drift(c, body, dx, dy, ...)` | `px-rise`, `px-ember`, `px-smoke`, `px-song`, `px-zzz`, `px-leaf` | Moves off and fades in `steps(--n)`, one pixel a step (notes, embers, smoke, leaves) |
 | `nudge(c, body, ...)` | `px-nudge` | A whole layer shifts one pixel and back in the wind (leaf clumps, ivy, the spider) |
 | `wander(c, body, path, ...)` | `px-wander`, `px-firefly` | Flits to three points and home, a pixel a step (butterflies, bats; fireflies also blink) |
