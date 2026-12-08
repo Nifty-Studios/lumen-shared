@@ -74,6 +74,18 @@ export const SCENES: Scene[] = [
     paper: ["#1f1c25", "#16141b"],
     ink: ["#e8dfcd", "#ece4d4"],
   },
+  {
+    id: "cyberpunk",
+    name: "Cyberpunk city",
+    description: "A tower with a ring of light over a city that never sleeps, in pixels: a noodle stall, a courier, a robot cat",
+    icon: "building",
+    night: true,
+    accent: ["#2ee6f6", "#3ff0ff"],
+    tint: ["#0a0d22", "#2c1648", "#ff3fa0"],
+    strength: 0.34,
+    paper: ["#141726", "#0d0f1a"],
+    ink: ["#e2eaf6", "#e8eefa"],
+  },
 ];
 
 export const sceneOf = (id: SceneId | null | undefined): Scene | undefined => SCENES.find((s) => s.id === id);
@@ -83,6 +95,7 @@ import { seasonLeaves, forestCrest, forestFloor, forestPerch, forestRail } from 
 import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
 import { workstationCrest, workstationFloor, workstationPerch, workstationRail } from "./workstation";
+import { CYBERPUNK_FLYER, CYBERPUNK_RAIL_WIDTH, cyberpunkBackdrop, cyberpunkFlyer, cyberpunkCorner, cyberpunkCrest, cyberpunkFloor, cyberpunkOverhead, cyberpunkPanel, cyberpunkPerch, cyberpunkRail, cyberpunkWeather } from "./cyberpunk";
 import { MEDIEVAL_FLYER, MEDIEVAL_RAIL_WIDTH, medievalBackdrop, medievalCorner, medievalCrest, medievalFloor, medievalFlyer, medievalOverhead, medievalPanel, medievalPerch, medievalRail, medievalWeather } from "./medieval";
 import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, radial, rng, SCENE_PANEL_WIDTH, steam, vine, type Paint, type SceneArt, type SceneLook, type Stop } from "./kit";
 
@@ -853,6 +866,18 @@ const DRAWINGS: Record<SceneId, Drawings> = {
     weather: medievalWeather,
     railWidth: MEDIEVAL_RAIL_WIDTH,
   },
+  cyberpunk: {
+    corner: cyberpunkCorner,
+    overhead: cyberpunkOverhead,
+    backdrop: cyberpunkBackdrop,
+    crest: cyberpunkCrest,
+    rail: cyberpunkRail,
+    floor: cyberpunkFloor,
+    perch: cyberpunkPerch,
+    panel: cyberpunkPanel,
+    weather: cyberpunkWeather,
+    railWidth: CYBERPUNK_RAIL_WIDTH,
+  },
 };
 
 /** A theme this version doesn't know (saved by a newer one) draws as the first. */
@@ -943,13 +968,20 @@ export function scenePerch(id: SceneId, look: SceneLook): SceneArt {
 /** Where the flying dragon's chest sits in `sceneFlyer`'s drawing (units), and its size. */
 export const SCENE_FLYER = MEDIEVAL_FLYER;
 
+/** The flyer's box and the point it is steered by (the dragon's chest, the courier's seat), per theme. */
+export function sceneFlyerBox(id: SceneId): { width: number; height: number; x: number; y: number } {
+  return id === "cyberpunk" ? CYBERPUNK_FLYER : MEDIEVAL_FLYER;
+}
+
 /**
  * A character that leaves the drawing to fly over the page when poked (the Medieval theme's
- * dragon, grown by the afternoon), facing right; null for themes without one. Its wings beat in
- * two frames and its fire (`.kd-fire`) is hidden until the desktop shows it.
+ * dragon, grown by the afternoon; the Cyberpunk courier on her hover-bike), facing right; null for
+ * themes without one. Its wings (or thruster) take turns in two frames and its fire (or boost,
+ * `.kd-fire`) is hidden until the desktop shows it.
  */
 export function sceneFlyer(id: SceneId, look: SceneLook): SceneArt | null {
-  if (id !== "medieval") return null;
+  if (id !== "medieval" && id !== "cyberpunk") return null;
   const p = paint(look);
-  return draw(SCENE_FLYER.width, SCENE_FLYER.height, "xMidYMid meet", () => medievalFlyer(p));
+  const box = sceneFlyerBox(id);
+  return draw(box.width, box.height, "xMidYMid meet", () => (id === "cyberpunk" ? cyberpunkFlyer(p) : medievalFlyer(p)));
 }

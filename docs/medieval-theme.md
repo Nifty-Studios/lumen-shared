@@ -144,8 +144,10 @@ and a drawing unit is a CSS pixel when the drawing isn't scaled.
 - `outline(colour)` draws the dark rim pixel artists put round a sprite; `stamp(other, dx, dy, flip)`
   composites one Pix onto another; `map(fn)` recolours every pixel (used for grading);
   `snow(colour)` settles snow on every top edge.
-- Little sprites are drawn as text grids (`grid(lines, key)` in medieval.ts): the princess, birds,
+- Little sprites are drawn as text grids (`grid(lines, key)`): the princess, birds,
   rabbits, butterflies, bats, the flames.
+- Helpers both pixel themes use live at the end of pixel.ts: `hash`, `clampI`, `cols`, `rows`,
+  `grid`, `turnAt`. The Cyberpunk city (`shared/docs/cyberpunk-theme.md`) is built on this engine.
 - `svg(x, y, u)` writes the grid as one `<path>` per colour, horizontal runs merged and stacked
   rows merged, with `shape-rendering="crispEdges"`. That keeps a 160 x 450 drawing to a few hundred
   path commands, and the browser and `react-native-svg` draw the same pixels.

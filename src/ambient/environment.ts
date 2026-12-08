@@ -12,7 +12,7 @@ export type Motion = "full" | "calm" | "still";
 export type ClockFormat = "auto" | "12h" | "24h";
 
 /** A decorated look ("theme" in the app): illustrated elements around the sky. See ../scenes. */
-export type SceneId = "workstation" | "forest" | "restaurant" | "medieval";
+export type SceneId = "workstation" | "forest" | "restaurant" | "medieval" | "cyberpunk";
 
 export interface SavedLocation {
   lat: number;

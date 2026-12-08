@@ -19,7 +19,7 @@
 
 import { hex, mix, toHex, type Rgb } from "../ambient/color";
 import { dayPart, halo, pattern, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
-import { Pix, ramp, shade, threshold, type Fill, type Pt } from "./pixel";
+import { clampI, cols, grid, hash, Pix, ramp, rows, shade, threshold, turnAt, type Fill, type Pt } from "./pixel";
 
 /** Drawing units per pixel. */
 const U = 2;
@@ -156,38 +156,6 @@ function ctx(p: Paint, seed: number, u = U): Ctx {
   return { p, part, r: rng(seed), grade: grader(part), fires: [], animated: p.look.animated, u };
 }
 
-/** A fixed pseudo-random number per pixel, for texture that doesn't crawl between redraws. */
-function hash(x: number, y: number): number {
-  let h = (x * 374761393 + y * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-const clampI = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-/** A fill that picks a ramp step per column from `x0` (a lit side and a shadow side). */
-const cols =
-  (pal: readonly string[], x0: number, steps: readonly number[]): Fill =>
-  (x) =>
-    pal[steps[clampI(x - x0, 0, steps.length - 1)]!]!;
-
-/** The same, per row from `y0`. */
-const rows =
-  (pal: readonly string[], y0: number, steps: readonly number[]): Fill =>
-  (_x, y) =>
-    pal[steps[clampI(y - y0, 0, steps.length - 1)]!]!;
-
-/** A sprite drawn as rows of characters, each standing for a colour in `key` (others are empty). */
-function grid(lines: readonly string[], key: Record<string, string>): Pix {
-  const px = new Pix(Math.max(...lines.map((l) => l.length)), lines.length);
-  lines.forEach((line, y) => {
-    for (let x = 0; x < line.length; x++) {
-      const c = key[line[x]!];
-      if (c) px.set(x, y, c);
-    }
-  });
-  return px;
-}
 
 /** Lights a layer for the hour (and the fires) and writes it out with its top-left at (ox, oy). */
 function out(c: Ctx, px: Pix, ox = 0, oy = 0, attrs = "", grade = c.grade): string {
@@ -231,13 +199,6 @@ function frames(c: Ctx, pics: Pix[], ox: number, oy: number, period: number, del
   return pics.map((px, i) => `<g${c.p.move(cls, undefined, delay + turnAt(i, pics.length, period), period)}>${write(px)}</g>`).join("");
 }
 
-/**
- * The delay that makes picture `i` of `n` show `i`-th in the round. `move` writes delays
- * negative (the round has already run that long), so picture i shows when its round reaches
- * the start again: after (n - i) / n of the period. Counting up instead plays them backwards
- * (the snowman came down a ball at a time).
- */
-const turnAt = (i: number, n: number, period: number) => (((n - i) % n) * period) / n;
 
 /** Something that drifts off and fades, a pixel at a time (notes, embers, smoke, leaves, sleep). */
 function drift(c: Ctx, body: string, dx: number, dy: number, duration: number, delay: number, cls = "rise"): string {

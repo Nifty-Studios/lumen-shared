@@ -1,4 +1,4 @@
-// Pixel art for the Medieval theme. Shapes (polygons, ellipses, tapered strokes) are painted into
+// Pixel art for the pixel themes (Medieval, Cyberpunk). Shapes (polygons, ellipses, tapered strokes) are painted into
 // a small canvas of square pixels, shaded with dithered color ramps and outlined the way pixel
 // artists do it, then written out as SVG: one path per color, `u` drawing units per pixel and
 // crisp edges, so the browser and react-native-svg draw the same pixels.
@@ -223,3 +223,46 @@ export function glyph(rows: string[], color: string, x: number, y: number, u: nu
   rows.forEach((row, j) => [...row].forEach((ch, i) => ch === "#" && p.set(i, j, color)));
   return p.svg(x, y, u, attrs);
 }
+
+// ---- helpers both pixel themes use ---------------------------------------------------------
+
+/** A fixed pseudo-random number per pixel, for texture that doesn't crawl between redraws. */
+export function hash(x: number, y: number): number {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+export const clampI = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** A fill that picks a ramp step per column from `x0` (a lit side and a shadow side). */
+export const cols =
+  (pal: readonly string[], x0: number, steps: readonly number[]): Fill =>
+  (x) =>
+    pal[steps[clampI(x - x0, 0, steps.length - 1)]!]!;
+
+/** The same, per row from `y0`. */
+export const rows =
+  (pal: readonly string[], y0: number, steps: readonly number[]): Fill =>
+  (_x, y) =>
+    pal[steps[clampI(y - y0, 0, steps.length - 1)]!]!;
+
+/** A sprite drawn as rows of characters, each standing for a colour in `key` (others are empty). */
+export function grid(lines: readonly string[], key: Record<string, string>): Pix {
+  const px = new Pix(Math.max(...lines.map((l) => l.length)), lines.length);
+  lines.forEach((line, y) => {
+    for (let x = 0; x < line.length; x++) {
+      const c = key[line[x]!];
+      if (c) px.set(x, y, c);
+    }
+  });
+  return px;
+}
+
+/**
+ * The delay that makes picture `i` of `n` show `i`-th in the round. `move` writes delays
+ * negative (the round has already run that long), so picture i shows when its round reaches
+ * the start again: after (n - i) / n of the period. Counting up instead plays them backwards
+ * (the snowman came down a ball at a time).
+ */
+export const turnAt = (i: number, n: number, period: number) => (((n - i) % n) * period) / n;

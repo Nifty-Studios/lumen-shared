@@ -7,6 +7,8 @@ import {
   sceneCorner,
   sceneCrest,
   sceneFloor,
+  sceneFlyer,
+  sceneFlyerBox,
   sceneHasPanel,
   sceneHasWeather,
   sceneLook,
@@ -174,9 +176,11 @@ describe("scenes", () => {
   });
 
   it("fills the sidebar and brings its own rain only where a theme draws them", () => {
-    expect(sceneHasPanel("medieval")).toBe(true);
-    expect(sceneHasWeather("medieval")).toBe(true);
-    expect(sceneRailWidth("medieval")).toBe(320);
+    for (const id of ["medieval", "cyberpunk"] as const) {
+      expect(sceneHasPanel(id)).toBe(true);
+      expect(sceneHasWeather(id)).toBe(true);
+      expect(sceneRailWidth(id)).toBe(320);
+    }
     for (const id of ["workstation", "forest", "restaurant"] as const) {
       expect(sceneHasPanel(id)).toBe(false);
       expect(sceneHasWeather(id)).toBe(false);
@@ -196,6 +200,40 @@ describe("scenes", () => {
     }
     expect(rain).toMatch(/lm-px-pour/);
     expect(sceneWeather("medieval", at("day", "snow", false), 1440, 900)!.svg).toMatch(/lm-px-pour/);
+  });
+
+  it("tells the city's day, from the shutters going up to the small hours", () => {
+    const parts = { dawn: "morning", day: "afternoon", golden: "golden", night: "night", midnight: "midnight" } as const;
+    const rails = new Map<string, string>();
+    for (const [time, part] of Object.entries(parts) as [Time, string][]) rails.set(part, sceneRail("cyberpunk", at(time, "clear", true), 900).svg);
+    expect(new Set(rails.values()).size).toBe(5);
+    // The cook works from morning until night; in the small hours the stall is shut and the courier gone.
+    for (const part of ["morning", "afternoon", "golden", "night"]) expect(rails.get(part)).toMatch(/data-actor="cook"/);
+    expect(rails.get("midnight")).not.toMatch(/data-actor="(cook|courier|bike)"/);
+    // She stands by her bike in the morning and rides it at golden hour.
+    expect(rails.get("morning")).toMatch(/data-actor="bike"/);
+    expect(rails.get("golden")).toMatch(/data-actor="courier"/);
+    expect(rails.get("golden")).not.toMatch(/data-actor="bike"/);
+    // The robot cat and the drone are out at every hour (asleep and docked in the small hours).
+    for (const svg of rails.values()) {
+      expect(svg).toMatch(/data-actor="cat"/);
+      expect(svg).toMatch(/data-actor="drone"/);
+    }
+    // The signs (and the lanterns) light up from golden hour, and only lit things are switches.
+    expect(rails.get("afternoon")).not.toMatch(/lm-light/);
+    expect(rails.get("night")).toMatch(/lm-light/);
+    // The ring round the tower's crown is the city's light switch, at every hour.
+    for (const time of ["day", "night"] as const) expect(scenePanel("cyberpunk", at(time, "clear", true), 900)!.svg).toMatch(/data-poke="light"/);
+    // Its rain falls straight down.
+    const rain = sceneWeather("cyberpunk", at("night", "rain", true), 1440, 900)!.svg;
+    for (const m of rain.matchAll(/--dx:(-?[\d.]+)px;--dy:(-?[\d.]+)px/g)) {
+      expect(Number(m[1])).toBe(0);
+      expect(Number(m[2])).toBeGreaterThan(0);
+    }
+    // The courier's ride over the page, with its boost waiting for the desktop.
+    expect(sceneFlyer("cyberpunk", at("golden", "clear", true))!.svg).toMatch(/kd-fire/);
+    expect(sceneFlyerBox("cyberpunk")).not.toEqual(sceneFlyerBox("medieval"));
+    expect(sceneFlyer("forest", at("golden", "clear", true))).toBeNull();
   });
 
   it("knows the season by hemisphere, and that the tropics have none", () => {

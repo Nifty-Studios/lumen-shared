@@ -12,7 +12,7 @@ const iconsDir = join(dirname(require.resolve("lucide/package.json")), "dist/esm
 
 /** App chrome, slash menu, settings, weather. */
 const UI = [
-  "search", "castle", "plus", "trash", "settings", "chevron-right", "chevron-down", "ellipsis", "x", "check",
+  "search", "castle", "building", "plus", "trash", "settings", "chevron-right", "chevron-down", "ellipsis", "x", "check",
   "sun", "moon", "monitor", "download", "upload", "rotate-ccw", "file-text", "file", "map-pin",
   "locate-fixed", "palette", "package", "archive-restore", "cloud", "cloud-sun", "cloud-moon", "cloud-rain",
   "cloud-drizzle", "cloud-snow", "cloud-lightning", "cloud-fog", "cloudy", "sunrise", "sunset", "wind",
