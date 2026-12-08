@@ -56,8 +56,11 @@ the hem, her tears as the hour has them). The dragon dances at its size for the 
 is still `p.actor("dragon")`, so a tap flies it with fire from the afternoon on and it lands back
 in the dance. The ground between x 12 and 110 is churned to mud (`mudGround`: ruts full of rain,
 footprints). His wounds, helm, cape, the blood on the grass, the dragon's size and her tears stay
-as the hour has them, and `scenes.test.ts` checks it. The knight's tap sends hearts but no notes
-(no harp). The corner has her small, spinning, with a little dragon (`stormDanceSmall`,
+as the hour has them, and `scenes.test.ts` checks it. A tap on either of them sends her twirling
+away from him along the mud and back into his arms (`twirl` in storybook.ts): the pair hold the
+beat where he lifts his hand (inline `opacity !important` on their frame layers, so the dance runs
+on underneath), her layer steps 24 art pixels out and back, turning at every step, and they rejoin
+the dance in time; three hearts when she's home. The corner has her small, spinning, with a little dragon (`stormDanceSmall`,
 `DRAGON_SMALL`).
 
 ## 2. The pieces and where they sit
