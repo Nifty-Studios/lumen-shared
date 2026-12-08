@@ -76,6 +76,16 @@ describe("quick add", () => {
     expect(q("Read Monday Morning Murders").title).toBe("Read Morning Murders");
     expect(q("Fix the march parade").title).toBe("Fix the march parade");
   });
+
+  it("reads from a Thursday and rolls a date that has passed to next year", () => {
+    // Thursday 3 December 2026, 10:00 local.
+    const thursday = at("2026-12-03", "10:00");
+    const qth = (s: string) => parseQuickAdd(s, thursday);
+    expect(qth("call mum fri 5pm")).toMatchObject({ title: "call mum", due: "2026-12-04", time: "17:00" });
+    // 1 January has already gone this year, so it means next year's.
+    expect(qth("Renew passport 1 jan")).toMatchObject({ title: "Renew passport", due: "2027-01-01" });
+    expect(qth("Buy stamps")).toEqual({ title: "Buy stamps", due: null, time: null, repeat: "none", priority: 0, tags: [] });
+  });
 });
 
 describe("buckets", () => {
