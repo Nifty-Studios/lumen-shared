@@ -15,7 +15,7 @@ view), `Scene.css` (`px-beacon`, `px-buzz`, `px-drip`, `px-walk`, `.scene-view`)
 | Slot | What it is |
 |---|---|
 | `panel` (sidebar) | A **brick building with graffiti**. On the roof, against the sky: a water tower on its legs (tagged), a vent, an aerial. Under the parapet beside the clock, a **neon sign** on a dark board: a pink ring with a cyan bolt in it, the city's light switch. Old brick down the wall, each brick its own shade; behind the page list the bricks sink a step, scattered, and the mortar darkens, so the words stay easy to read. Half way down, a grey patch where the city painted over an old tag (it still shows through). At the foot: a shop's roller shutter with a **throw-up** across it (fat made-up bubble letters, pink to violet, a cyan 3D edge, paint running) signed with a crowned tag, a side door with a robot-cat stencil and a tag, a caged lamp over the door with a tag beside it, rubbish bags, the sidewalk |
-| `view` (the page) | **The page is a window on the city**, the only theme that draws one: towers as far as the haze lets you see in three planes, sky bridges, traffic lanes, lit windows after dark, a vertical sign at the far left, and **the tower with the ring of light** standing over the noodle stall (39 wide: shaft with steel columns, shoulders, a neck, the ring round a drum, a dome, an aerial, beacons). The sky is left out, so the page's glass and the sun or the moon show above the towers. See section 7 |
+| `view` (the page) | **The page is a window on the city**, the only theme that draws one, and the only piece drawn smooth, not in pixels (user, 2026-12-08: "a beautiful cyberpunk city", after a pixel city read as too plain). Front to back: two giant dark towers traced with thin neon (one stands behind the words, so text reads on its dark face; a slim mast with a line of white light and round nodes in the left margin), a tower beside the words carrying a great mural screen (`mural`: a koi, a jellyfish or a ringed planet, picked by the page width), sky bridges right of the words, the middle city's towers (fine irregular window grids with whole floors lit or dark, neon strips and bands, screens from `screen`, billboards), the skyline in the haze, traffic streaks, and the waterfront with the lights in the water. **The tower with the ring of light** (`ringTower`) stands over the noodle stall. By day the glass shows pale reflections and the neon is faint. The sky is left out. See section 7 |
 | `rail` (right of the page) | A brick building up the right edge (windows, air conditioners, a vertical neon sign, a screen whose pictures take turns), wires across, and the **noodle stall** at its foot with its cast |
 | `floor` | The street along the bottom of the page: lamps, a steaming manhole, a bin, a hydrant, passers-by walking both ways (umbrellas with lit rims in the rain). It keeps the right 170 art pixels for the stall |
 | `backdrop` | Three planes of towers in the sky's colours (rows of window glass by day, lit windows after dark), sky bridges, screens with halos, beacons, rooftop tanks and aerials, three traffic lanes |
@@ -105,9 +105,13 @@ view), `Scene.css` (`px-beacon`, `px-buzz`, `px-drip`, `px-walk`, `.scene-view`)
   leaves at its foot (`.scene-panel-foot`, 96 px). The last row, Trash, sits right above it: tags
   over the shutter sprayed straight across "Trash".
 - The neon sits beside the clock, never behind its digits.
-- In the view, keep busy things away from the text column (the vertical sign stands at the far
-  left; screens in the middle of the city read as smudges behind the words), keep lit windows few
-  in the near blocks, and tint the haze by the hour: a flat dark city by day looked like night.
+- In the view, keep busy things away from the text column (`wordsEnd` = page width - rail - 120):
+  screens, the mural, bridges and billboards only to its right; behind the words stands the dark
+  giant, with neon only near its edges. Bridges drawn across the column cut through the heading.
+  Tint the haze by the hour (`CITY`): a flat dark city by day looked like night.
+- The reference the user gave was a still from a video game; take its mood only (density, dark
+  giants with thin neon, a huge mural screen, reflections). No landmark shapes, characters, ads
+  or brand names from it: the mast once had chevron rings like the game's own tower.
 - Picture loops: a picture's share of its round must be whole hundredths of a second (`move()`
   writes times to the hundredth). A runner's four pictures in 0.24 s were written in tenths once:
   two showed at once, then none. `scenes.test.ts` checks every loop.

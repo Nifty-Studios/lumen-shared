@@ -22,7 +22,7 @@
 
 import { hex, mix, toHex, type Rgb } from "../ambient/color";
 import { stencilCat, tag, throwUp } from "./graffiti";
-import { dayPart, lin, n, pattern, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
+import { dayPart, lin, n, n3, pattern, radial, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
 import { grid, hash, Pix, ramp, shade, threshold, turnAt } from "./pixel";
 
 /** Drawing units per pixel. */
@@ -487,245 +487,347 @@ export function cyberpunkPanel(p: Paint, height: number): string {
 
 // ---- the view through the page ----------------------------------------------------------------
 
+/** The city's colours for each part of the day: glow on the horizon, three depths of tower, how lit it is. */
+const CITY: Record<DayPart, { glow: string; glowA: number; far: string; mid: string; near: string; edge: string; lit: number; neon: number; screens: number }> = {
+  morning: { glow: "#e2a0b8", glowA: 0.55, far: "#8a7c98", mid: "#5a4e6c", near: "#2e2838", edge: "#c8b0d0", lit: 0.12, neon: 0.35, screens: 0.6 },
+  afternoon: { glow: "#a8bcd8", glowA: 0.5, far: "#7c8aa6", mid: "#4c566e", near: "#262c3a", edge: "#c0d0e4", lit: 0.06, neon: 0.3, screens: 0.55 },
+  golden: { glow: "#f08048", glowA: 0.62, far: "#8a5260", mid: "#4e2c40", near: "#24141e", edge: "#ffb080", lit: 0.6, neon: 0.85, screens: 0.9 },
+  night: { glow: "#9a2cb0", glowA: 0.5, far: "#221838", mid: "#140e24", near: "#090712", edge: "#6a4aa0", lit: 1, neon: 1, screens: 1 },
+  midnight: { glow: "#4a3470", glowA: 0.32, far: "#171420", mid: "#0f0d16", near: "#07060b", edge: "#3c3456", lit: 0.45, neon: 0.6, screens: 0.55 },
+};
+const NEON = ["#2ee6f6", "#ff3fa0", "#9a6bff", "#ffb347", "#5effc1", "#ff5a6a"];
+
 /**
- * The page is a window on the city: towers as far as the haze lets you see, the nearer blocks lit
- * floor by floor, sky lanes between them, and the tower with the ring of light standing over the
- * noodle stall (`rail` is how wide the page's rail is, in units, 0 without one). The sky is left
- * out: the page's glass, and the sun or the moon through it, shows above the towers. `width` and
- * `height` are the page's size in units.
+ * The page is a window on the city, drawn smooth (not in pixels). Front to back: two giant dark
+ * towers traced with thin neon (one stands behind the words, so they read on its dark face), a
+ * tower beside the words carrying a great mural screen, decks and sky bridges between the towers,
+ * the tall towers of the middle city with their lit floors, neon and screens, the skyline in the
+ * haze, and the waterfront with the city's lights in the water. The tower with the ring of light
+ * stands over the noodle stall (`rail` is the page rail's width in units, 0 without one). The sky
+ * is left out: the page's glass, and the sun or the moon through it, shows above the towers.
+ * `width` and `height` are the page's size in units, a unit to a pixel.
  */
 export function cyberpunkView(p: Paint, width: number, height: number, rail: number): string {
   const c = ctx(p, 97);
-  const { part, u } = c;
-  const VW = Math.ceil(width / u);
-  const VH = Math.ceil(height / u);
-  const base = VH - 9; // where the towers stand, behind the street along the bottom
-  const on = signsOn(part);
-  const night = dark(part);
+  const { part } = c;
+  const W = width;
+  const H = height;
+  const k = CITY[part];
   const late = part === "midnight";
-  const sky = p.look.sky.map(hex);
-  const ink: Rgb = hex("#05050c");
-  // The haze over the city for the hour: rose at dawn, blue grey by day, orange at golden hour,
-  // the city's own violet glow at night. The towers take its colour, more the further off they are.
-  const [hazeColor, hazeShare, hazeAlpha] = (
-    {
-      morning: ["#c48aa0", 0.62, 0.5],
-      afternoon: ["#8e9cb8", 0.7, 0.5],
-      golden: ["#d8744a", 0.5, 0.55],
-      night: ["#6a2a78", 0.18, 0.42],
-      midnight: ["#3a3050", 0.1, 0.3],
-    } as const
-  )[part];
-  const hazeRgb = mix(sky[2]!, hex(hazeColor), hazeShare);
-  const tone = (k: number) => toHex(mix(hazeRgb, ink, k));
-  const r = rng(9090);
-  const share = late ? 0.1 : night ? 0.26 : part === "golden" ? 0.12 : part === "morning" ? 0.04 : 0;
-  // The tower stands over the stall (the middle of the rail's stall), or toward the right without a rail.
-  const tx = Math.max(40, rail ? Math.round((width - 12 - rail * 0.53) / u) : Math.round(VW * 0.8));
-  const top = Math.max(10, Math.round(VH * 0.07)); // the tip of its aerial
-  const px = new Pix(VW, VH);
-  const lit = new Pix(VW, VH);
-  // The glow on the horizon, behind everything.
-  let s = `<rect x="0" y="0" width="${n(VW * u)}" height="${n(base * u)}" fill="${lin(0, 0, 0, base * u, [
-    [0, hazeColor, 0],
-    [0.45, hazeColor, hazeAlpha * 0.35],
-    [1, hazeColor, hazeAlpha],
-  ])}"/>`;
+  const r = rng(4040 + Math.round(W / 97));
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
+  const tint = (a: string, b: string, t: number) => toHex(mix(hex(a), hex(b), t));
+  const base = H - 40; // the waterfront, just behind the street along the bottom
+  const tx = Math.max(60, rail ? W - 12 - rail * 0.53 : W * 0.8); // the ringed tower, over the stall
+  const wordsEnd = rail ? W - rail - 120 : W * 0.7; // about where the lines of text end
+  const sky = hex(p.look.sky[2] ?? k.glow);
+  const far = toHex(mix(hex(k.far), sky, 0.3));
+  const snow = p.look.snow;
 
-  /** One plane of towers between `lo` and `hi` (fractions of the height) from x0 on. */
-  const plane = (lo: number, hi: number, wMin: number, wMax: number, k: number, windows: (x: number, w: number, top: number, body: string) => void) => {
-    const body = tone(k);
-    const edge = tone(k - 0.07);
-    for (let x = -3; x < VW; ) {
-      const w = wMin + Math.floor(r() * (wMax - wMin));
-      const t0 = Math.round(VH * (lo + r() * (hi - lo)));
-      px.rect(x, t0, w, base - t0, body).rect(x, t0, 1, base - t0, edge);
-      // Tops: setbacks, a spire, a slant, a crown of fins, or flat with tanks and aerials.
-      const kind = r();
-      if (kind < 0.2 && w > 9) px.rect(x + 2, t0 - 6, w - 4, 6, body).rect(x + 2, t0 - 6, 1, 6, edge).rect(x + 4, t0 - 10, w - 8, 4, body);
-      else if (kind < 0.34) px.rect(x + (w >> 1), t0 - 16, 1, 16, body).rect(x + (w >> 1) - 1, t0 - 5, 3, 5, body);
-      else if (kind < 0.46 && w > 10)
-        px.poly(
-          [
-            [x, t0 + 1],
-            [x + w, t0 + 1],
-            [x + w, t0 - 8],
-          ],
-          body,
-        );
-      else if (kind < 0.56 && w > 12) for (let f = x + 2; f < x + w - 1; f += 3) px.rect(f, t0 - 5, 1, 5, body);
-      else if (kind < 0.7) px.rect(x + 2, t0 - 4, 5, 4, body).rect(x + w - 4, t0 - 9, 1, 9, body);
-      windows(x, w, t0, body);
-      x += w + (r() < 0.3 ? 1 + Math.floor(r() * 3) : 0);
+  // Windows: fine irregular grids, a few of each colour, so no two faces look stamped.
+  const windowSet = (colors: readonly string[], cw: number, ch: number, fill: number) => {
+    const cols = 8;
+    const rows = 10;
+    let body = "";
+    for (let y = 0; y < rows; y++) {
+      const floor = r(); // whole floors lit, or dark, or scattered
+      for (let x = 0; x < cols; x++) {
+        const on = floor < 0.15 ? r() < 0.95 : floor < 0.3 ? r() < 0.08 : r() < fill;
+        if (on) body += `<rect x="${x * cw}" y="${y * ch}" width="${n(cw * 0.62)}" height="${n(ch * 0.55)}" fill="${pick(colors)}" opacity="${n3(0.45 + r() * 0.55)}"/>`;
+      }
     }
+    return pattern(cw * cols, ch * rows, body);
   };
-  const glassOf = (k: number) => toHex(mix(mix(sky[1]!, hex(hazeColor), hazeShare), ink, k));
-  // Far off: thin towers, a faint stripe of glass down each, a few lights.
-  plane(0.22, 0.5, 6, 15, 0.42, (x0, w, t0) => {
-    const g = glassOf(0.38);
-    for (let x = x0 + 2; x < x0 + w - 1; x += 3) px.rect(x, t0 + 2, 1, base - t0 - 2, g);
-    if (share) for (let y = t0 + 3; y < base; y += 4) for (let x = x0 + 2; x < x0 + w - 1; x += 3) if ((hash(x * 7, y * 3) % 1000) / 1000 < share * 0.8) lit.set(x, y, late ? WARM[1]! : WARM[2]!);
-  });
-  s += greyAt(late, px).svg(0, 0, u);
-  // Haze between the planes.
-  const haze = (y0: number, y1: number, k: number, a: number) =>
-    `<rect x="0" y="${n(y0 * u)}" width="${n(VW * u)}" height="${n((y1 - y0) * u)}" fill="${lin(0, y0 * u, 0, y1 * u, [
-      [0, tone(k), 0],
-      [1, tone(k), a],
-    ])}"/>`;
-  s += glow(c, lit, 0, 0, on ? 'opacity="0.8"' : 'opacity="0.6"');
-  s += haze(VH * 0.3, base, 0.36, 0.55);
-  px.cells.fill(null);
-  lit.cells.fill(null);
-  // The middle distance: the skyline's towers, glass in bays, lights floor by floor.
-  plane(0.16, 0.6, 12, 30, 0.62, (x0, w, t0) => {
-    const g = glassOf(0.58);
-    for (let x = x0 + 2; x < x0 + w - 1; x += 4) px.rect(x, t0 + 3, 2, base - t0 - 3, g);
-    if (share) for (let y = t0 + 4; y < base; y += 4) for (let x = x0 + 2; x < x0 + w - 1; x += 4) if ((hash(x * 5, y * 11) % 1000) / 1000 < share * 0.8) lit.rect(x, y, 2, 2, (hash(x, y) % 7 ? (night ? WARM : AMBER) : COOL)[late ? 1 : 2]!);
-  });
-  // Sky bridges between some of them, and screens on their faces.
-  for (let i = 0; i < 4; i++) {
-    const x = Math.round(VW * (0.1 + i * 0.23 + r() * 0.06));
-    const y = Math.round(VH * (0.5 + r() * 0.2));
-    px.rect(x, y, 22, 2, tone(0.62)).rect(x, y + 2, 22, 1, tone(0.72));
+  const day = part === "morning" || part === "afternoon";
+  const WARM = late ? ["#c8b48a", "#9a8a70"] : ["#ffd89a", "#ffc070", "#fff0c8"];
+  const COOL = ["#bfe8ff", "#8ad8ff", "#e0f4ff"];
+  const MIXED = [...WARM, ...COOL, "#ff9ad0"];
+  const sets = {
+    far: [windowSet(WARM, 3, 4, 0.35), windowSet(COOL, 3, 4, 0.3)],
+    mid: [windowSet(WARM, 4, 5, 0.42), windowSet(COOL, 4, 5, 0.38), windowSet(MIXED, 5, 6, 0.4), windowSet(WARM, 6, 6, 0.5)],
+    near: [windowSet(WARM, 5, 7, 0.5), windowSet(MIXED, 5, 7, 0.45)],
+  };
+  // By day the glass shows the sky instead: pale columns of reflection.
+  const glassFace = (x: number, y: number, w: number, h: number, bodyColor: string) =>
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(x, y, x + w * 0.6, y + h, [[0, tint(bodyColor, k.edge, 0.55), 0.55], [0.5, bodyColor, 0], [1, tint(bodyColor, k.edge, 0.3), 0.35]])}"/>`;
+
+  /** A thin neon line with its glow around it. */
+  const strip = (x: number, y1: number, y2: number, color: string, a: number, wide = 1.4) =>
+    `<rect x="${n(x - wide * 2.5)}" y="${n(y1)}" width="${n(wide * 5)}" height="${n(y2 - y1)}" fill="${color}" opacity="${n3(a * 0.14)}"/><rect x="${n(x - wide / 2)}" y="${n(y1)}" width="${n(wide)}" height="${n(y2 - y1)}" fill="${color}" opacity="${n3(a)}"/>`;
+  const band = (x: number, y: number, w: number, color: string, a: number) =>
+    `<rect x="${n(x)}" y="${n(y - 3)}" width="${n(w)}" height="8" fill="${color}" opacity="${n3(a * 0.14)}"/><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="2" fill="${color}" opacity="${n3(a)}"/>`;
+
+  let s = "";
+  let lights = ""; // everything the light switch puts out
+  // The city's glow on the haze, behind everything.
+  s += `<rect x="0" y="${n(H * 0.1)}" width="${n(W)}" height="${n(base - H * 0.1)}" fill="${lin(0, H * 0.1, 0, base, [[0, k.glow, 0], [0.5, k.glow, k.glowA * 0.45], [1, k.glow, k.glowA]])}"/>`;
+
+  // ---- far: the skyline in the haze ----
+  for (let x = -10; x < W + 10; ) {
+    const w = 14 + r() * 30;
+    const top = H * (0.22 + r() * 0.36);
+    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${far}"/>`;
+    if (r() < 0.3) s += `<rect x="${n(x + w / 2 - 0.6)}" y="${n(top - 20 - r() * 30)}" width="1.2" height="52" fill="${far}"/>`;
+    if (!day) s += `<rect x="${n(x + 1)}" y="${n(top + 3)}" width="${n(w - 2)}" height="${n(base - top - 3)}" fill="${pick(sets.far)}" opacity="${n3(k.lit * 0.55)}"/>`;
+    x += w + r() * 5;
   }
-  if (p.look.snow) px.snow(toHex(mix(sky[2]!, hex("#e8eef8"), 0.5)), 1, 4);
-  s += greyAt(late, px).svg(0, 0, u);
-  s += glow(c, lit, 0, 0, on ? "" : 'opacity="0.7"');
-  s += lane(c, VW, Math.round(VH * 0.36), 31, 1, 11, tone(0.5), 1);
-  s += haze(VH * 0.48, base, 0.5, 0.4);
+  s += `<rect x="0" y="${n(H * 0.25)}" width="${n(W)}" height="${n(base - H * 0.25)}" fill="${lin(0, H * 0.25, 0, base, [[0, k.glow, 0], [1, k.glow, k.glowA * 0.5]])}"/>`;
 
-  // The tower with the ring.
-  s += cityTower(c, tx, top, base, sky[1]!);
-  s += lane(c, VW, top + 58, 41, -1, 9, tone(0.66), 2);
+  // ---- middle: the tall towers ----
+  type Tower = { x: number; w: number; top: number };
+  const towers: Tower[] = [];
+  for (let x = -20; x < W + 20; ) {
+    const w = 40 + r() * 60;
+    const nearRing = Math.abs(x + w / 2 - tx) < w / 2 + 40;
+    const top = nearRing ? H * (0.55 + r() * 0.15) : H * (0.12 + r() * 0.36);
+    towers.push({ x, w, top });
+    x += w + 3 + r() * 16;
+  }
+  for (const t of towers) {
+    const { x, w, top } = t;
+    const body = lin(x, 0, x + w, 0, [[0, tint(k.mid, k.edge, 0.14), 1], [0.45, k.mid, 1], [1, tint(k.mid, "#000000", 0.35), 1]]);
+    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${body}"/>`;
+    const kind = r();
+    if (kind < 0.28) s += `<rect x="${n(x + w * 0.15)}" y="${n(top - 20)}" width="${n(w * 0.7)}" height="21" fill="${body}"/><rect x="${n(x + w * 0.3)}" y="${n(top - 34)}" width="${n(w * 0.4)}" height="15" fill="${body}"/>`;
+    else if (kind < 0.46) s += `<path d="M${n(x)} ${n(top + 1)}L${n(x + w)} ${n(top - 24)}V${n(top + 1)}Z" fill="${body}"/>`;
+    else if (kind < 0.62) for (let i = 0; i < 4; i++) s += `<rect x="${n(x + w * (0.2 + i * 0.18))}" y="${n(top - 12)}" width="3" height="13" fill="${body}"/>`;
+    else s += `<rect x="${n(x + w * 0.62)}" y="${n(top - 50)}" width="1.6" height="51" fill="${tint(k.mid, k.edge, 0.3)}"/>`;
+    if (day) s += glassFace(x, top, w, base - top, k.mid);
+    s += `<rect x="${n(x + 3)}" y="${n(top + 6)}" width="${n(w - 6)}" height="${n(base - top - 6)}" fill="${pick(sets.mid)}" opacity="${n3(Math.max(0.1, k.lit) * (0.6 + r() * 0.4))}"/>`;
+    s += `<rect x="${n(x)}" y="${n(top)}" width="1" height="${n(base - top)}" fill="${k.edge}" opacity="0.4"/>`;
+    const color = pick(NEON);
+    const a = k.neon * (late && r() < 0.5 ? 0.3 : 0.85);
+    if (r() < 0.4) {
+      const count = 2 + Math.floor(r() * 4);
+      for (let i = 0; i < count; i++) lights += strip(x + 4 + ((w - 8) * (i + 0.5)) / count, top + 4, base, i % 2 ? color : pick(NEON), a, 1);
+    } else if (r() < 0.45) for (let y = top + 18; y < base - 20; y += 30 + r() * 44) lights += band(x, y, w, color, a * 0.85);
+    lights += `<rect x="${n(x + 2)}" y="${n(top + 2)}" width="${n(w - 4)}" height="1.4" fill="${pick(NEON)}" opacity="${n3(k.neon * 0.8)}"/>`;
+    if (!day && r() < 0.35) lights += beacon(c, `<circle cx="${n(x + w / 2)}" cy="${n(top - 3)}" r="1.6" fill="#ff3a4a"/>`, 1.6, n(r() * 1.6));
+  }
 
-  // Near: big blocks, floor by floor, lit windows, a sign down one of them.
-  px.cells.fill(null);
-  lit.cells.fill(null);
-  const near = tone(0.84);
-  const nearEdge = tone(0.76);
-  for (let x = -6; x < VW; ) {
-    const w = 26 + Math.floor(r() * 34);
-    const t0 = Math.round(VH * (0.66 + r() * 0.2));
-    if (Math.abs(x + w / 2 - tx) < w / 2 + 6 && t0 < VH * 0.78) {
+  // Screens on the middle towers, away from the words.
+  let ads = "";
+  const placed = towers.filter((t) => t.w > 55 && base - t.top > 150 && t.x > wordsEnd - 20 && Math.abs(t.x + t.w / 2 - tx) > t.w / 2 + 40);
+  for (const [i, t] of placed.slice(0, 3).entries()) {
+    const sw = t.w * 0.75;
+    const sh = Math.min(base - t.top - 60, sw * (1.1 + r() * 0.9));
+    ads += screen(i % 4, t.x + (t.w - sw) / 2, t.top + 24 + r() * 30, sw, sh, pick(NEON), pick(NEON), r);
+  }
+
+  // Haze between the middle and the near towers.
+  s += `<rect x="0" y="${n(H * 0.4)}" width="${n(W)}" height="${n(base - H * 0.4)}" fill="${lin(0, H * 0.4, 0, base, [[0, k.glow, 0], [1, k.glow, k.glowA * 0.4]])}"/>`;
+
+  // ---- sky bridges right of the words, running behind the stall's side of the city ----
+  const deckColor = tint(k.near, k.mid, 0.4);
+  for (const y of [H * 0.24, H * 0.4]) {
+    const x0 = wordsEnd + 20;
+    const x1 = W + 10;
+    s += `<rect x="${n(x0)}" y="${n(y)}" width="${n(x1 - x0)}" height="9" fill="${deckColor}"/><rect x="${n(x0)}" y="${n(y + 9)}" width="${n(x1 - x0)}" height="3" fill="${tint(deckColor, "#000000", 0.4)}"/>`;
+    if (snow) s += `<rect x="${n(x0)}" y="${n(y - 1.5)}" width="${n(x1 - x0)}" height="1.8" fill="#e8eef8" opacity="0.85"/>`;
+    lights += `<rect x="${n(x0)}" y="${n(y + 12)}" width="${n(x1 - x0)}" height="16" fill="${lin(0, y + 12, 0, y + 28, [[0, "#2ee6f6", k.neon * 0.22], [1, "#2ee6f6", 0]])}"/>`;
+    for (let x = x0 + 6; x < x1 - 4; x += 14) lights += `<rect x="${n(x)}" y="${n(y + 4)}" width="6" height="1.6" fill="#bfe8ff" opacity="${n3(k.neon * 0.8)}"/>`;
+  }
+
+  // ---- the near giants ----
+  // One behind the words: a dark face with thin neon at its edges, so the text reads on it.
+  const gx = W * 0.16;
+  const gw = Math.min(W * 0.34, Math.max(200, wordsEnd - gx - 60));
+  const gTop = H * 0.04;
+  const giant = lin(gx, 0, gx + gw, 0, [[0, tint(k.near, k.edge, 0.18), 1], [0.08, k.near, 1], [0.92, k.near, 1], [1, tint(k.near, "#000000", 0.5), 1]]);
+  s += `<rect x="${n(gx)}" y="${n(gTop)}" width="${n(gw)}" height="${n(base - gTop)}" fill="${giant}"/>`;
+  s += `<path d="M${n(gx + gw * 0.12)} ${n(gTop)}V${n(gTop - 30)}H${n(gx + gw * 0.88)}V${n(gTop)}Z" fill="${giant}"/>`;
+  if (day) s += glassFace(gx, gTop, gw, base - gTop, k.near);
+  // Sparse windows low down, where the text has usually ended.
+  s += `<rect x="${n(gx + 8)}" y="${n(H * 0.62)}" width="${n(gw - 16)}" height="${n(base - H * 0.62)}" fill="${sets.near[0]}" opacity="${n3(Math.max(0.12, k.lit) * 0.5)}"/>`;
+  const gColors = ["#9a6bff", "#2ee6f6"];
+  for (const [i, f] of [0.02, 0.05, 0.95, 0.98].entries()) lights += strip(gx + gw * f, gTop + 2, base, gColors[i % 2]!, k.neon * 0.9, i === 0 || i === 3 ? 1.4 : 0.8);
+  lights += band(gx, gTop + 4, gw, "#2ee6f6", k.neon * 0.9);
+  // A slim mast on the far left, in the margin: one long line of white light, with glowing nodes on it.
+  const mx = 22;
+  s += `<rect x="${n(mx - 16)}" y="${n(H * 0.02)}" width="32" height="${n(base - H * 0.02)}" fill="${lin(mx - 16, 0, mx + 16, 0, [[0, tint(k.near, k.edge, 0.2), 1], [0.5, k.near, 1], [1, tint(k.near, "#000000", 0.5), 1]])}"/>`;
+  lights += strip(mx, H * 0.02, base, "#eaf2ff", Math.max(0.35, k.neon), 2);
+  for (const f of [0.22, 0.5]) {
+    const y = H * f;
+    lights += `<circle cx="${n(mx)}" cy="${n(y)}" r="16" fill="${radial(mx, y, 16, [[0, "#eaf2ff", 0.35 * k.neon], [1, "#eaf2ff", 0]])}"/><circle cx="${n(mx)}" cy="${n(y)}" r="4.5" stroke="#eaf2ff" stroke-width="1.6" opacity="${n3(Math.max(0.4, k.neon))}"/><circle cx="${n(mx)}" cy="${n(y)}" r="1.6" fill="#ffffff"/>`;
+  }
+
+  // The mural tower beside the words: a great screen of a made-up picture, a hex net above it.
+  const mw = Math.min(130, Math.max(80, (rail ? tx - 70 : W) - wordsEnd));
+  const mX = Math.min(wordsEnd + 10, tx - 70 - mw);
+  if (mX > W * 0.45) {
+    const mTop = H * 0.1;
+    s += `<rect x="${n(mX)}" y="${n(mTop)}" width="${n(mw)}" height="${n(base - mTop)}" fill="${lin(mX, 0, mX + mw, 0, [[0, tint(k.near, k.edge, 0.15), 1], [1, tint(k.near, "#000000", 0.3), 1]])}"/>`;
+    if (day) s += glassFace(mX, mTop, mw, base - mTop, k.near);
+    ads += mural(Math.floor(W / 7) % 3, mX + 6, mTop + 70, mw - 12, Math.min(base - mTop - 140, (mw - 12) * 2.2), r);
+    ads += `<rect x="${n(mX + 6)}" y="${n(mTop + 8)}" width="${n(mw - 12)}" height="56" fill="${pattern(15, 8.7, `<path d="M3.8 0H11.2L15 4.3L11.2 8.7H3.8L0 4.3Z" stroke="#c04aff" stroke-width="1.1" fill="none"/>`)}" opacity="0.9"/>`;
+    s += `<rect x="${n(mX + 6)}" y="${n(base - 60)}" width="${n(mw - 12)}" height="56" fill="${sets.near[1]}" opacity="${n3(Math.max(0.15, k.lit) * 0.8)}"/>`;
+    lights += strip(mX + 1, mTop, base, "#9a6bff", k.neon * 0.9, 1.2) + strip(mX + mw - 1, mTop, base, "#9a6bff", k.neon * 0.9, 1.2);
+  }
+  // Billboards hung off the towers, turned a little.
+  for (const t of towers.filter((t) => t.x > Math.max(wordsEnd, mX + mw + 30) && Math.abs(t.x + t.w / 2 - tx) > 60).slice(0, 2)) {
+    const bw = 44 + r() * 20;
+    const y = t.top + 50 + r() * 120;
+    const g = lin(0, y, 0, y + 26, [[0, pick(NEON), 0.95], [1, pick(NEON), 0.95]]);
+    ads += `<g transform="rotate(${n(-6 + r() * 12)} ${n(t.x)} ${n(y)})"><rect x="${n(t.x - bw * 0.4)}" y="${n(y)}" width="${n(bw)}" height="26" rx="2" fill="${g}"/>${glyphs(t.x - bw * 0.4 + 5, y + 7, bw - 10, 2, "#ffffff", r)}</g>`;
+  }
+  s += `<g${c.p.light}>${lights}</g>`;
+  s += `<g${c.p.light} opacity="${n3(k.screens)}">${ads}</g>`;
+
+  // ---- the ringed tower ----
+  s += ringTower(c, tx, Math.max(40, H * 0.1), base, k);
+
+  // ---- sky traffic: streaks of light along the lanes ----
+  let traffic = "";
+  for (const lane of [0.27, 0.42, 0.56]) {
+    const y = H * lane;
+    for (let x = r() * 60; x < W; x += 40 + r() * 110) {
+      const len = 8 + r() * 18;
+      const going = r() < 0.5;
+      traffic += `<rect x="${n(x)}" y="${n(y + (going ? 0 : 4))}" width="${n(len)}" height="1.6" rx="0.8" fill="${lin(x, 0, x + len, 0, going ? [[0, "#ffffff", 0], [1, "#f4f8ff", 0.9]] : [[0, "#ff3a4a", 0.9], [1, "#ff3a4a", 0]])}"/>`;
+    }
+  }
+  s += day ? `<g opacity="0.45">${traffic.replace(/#f4f8ff|#ff3a4a/g, "#20263a")}</g>` : `<g${c.p.light}>${traffic}</g>`;
+
+  // ---- the front: low blocks and the waterfront ----
+  for (let x = -10; x < W; ) {
+    const w = 30 + r() * 60;
+    const top = base - 22 - r() * 50;
+    if (Math.abs(x + w / 2 - tx) < 40) {
       x += w;
       continue;
     }
-    px.rect(x, t0, w, base - t0, near).rect(x, t0, 1, base - t0, nearEdge).rect(x, t0, w, 1, nearEdge);
-    // Water tanks and aerials on the roof.
-    if (r() < 0.5) px.rect(x + 4, t0 - 6, 8, 5, near).rect(x + 5, t0 - 7, 6, 1, near).rect(x + 5, t0 - 1, 1, 1, near).rect(x + 10, t0 - 1, 1, 1, near);
-    if (r() < 0.5) px.rect(x + w - 6, t0 - 12, 1, 12, near).rect(x + w - 8, t0 - 9, 5, 1, near);
-    const g = tone(0.78);
-    for (let y = t0 + 4; y < base - 1; y += 6)
-      for (let wx2 = x + 3; wx2 < x + w - 3; wx2 += 5) {
-        px.rect(wx2, y, 3, 3, g);
-        const h = hash(wx2 * 3, y * 7) % 1000;
-        if (h / 1000 < share * 0.55) lit.rect(wx2, y, 3, 3, (_x, yy) => (yy === y ? WARM[1]! : WARM[late ? 1 : 2]!));
-      }
-    x += w + 2;
+    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${k.near}"/>`;
+    s += `<rect x="${n(x + 2)}" y="${n(top + 4)}" width="${n(w - 4)}" height="${n(base - top - 6)}" fill="${pick(sets.near)}" opacity="${n3(Math.max(0.15, k.lit) * 0.9)}"/>`;
+    if (snow) s += `<rect x="${n(x)}" y="${n(top - 1.5)}" width="${n(w)}" height="2" fill="#eef2fa" opacity="0.85"/>`;
+    x += w + r() * 4;
   }
-  if (p.look.snow) px.snow(toHex(mix(sky[2]!, hex("#e8eef8"), 0.4)), 1, 6);
-  s += greyAt(late, px).svg(0, 0, u);
-  s += glow(c, lit);
-  // A sign down a near block in the page's margin (clear of the words), and beacons on the tallest tops.
-  s += neon(c, lettering([4, 8, 1, 6], true), PINK, 6, Math.round(VH * 0.68), { buzz: late });
-  if (on) {
-    const red = new Pix(VW, VH);
-    for (let x = 0; x < VW; x += 1) if (hash(x, 31) % 47 === 0) red.set(x, Math.round(VH * (0.2 + (hash(x, 5) % 30) / 100)), RED[4]!);
-    s += beacon(c, glow(c, red), 3, 0.4);
+  // The water, with the city's lights drawn down it in broken streaks.
+  s += `<rect x="0" y="${n(base)}" width="${n(W)}" height="${n(H - base)}" fill="${lin(0, base, 0, H, [[0, tint(k.near, k.glow, 0.3), 1], [1, k.near, 1]])}"/>`;
+  let shine = "";
+  for (let x = 4; x < W; x += 6 + r() * 14) {
+    const color = r() < 0.5 ? pick(WARM) : pick(NEON);
+    for (let y = base + 3; y < H - 2; y += 4 + r() * 5) if (r() < 0.6) shine += `<rect x="${n(x + (r() - 0.5) * 3)}" y="${n(y)}" width="${n(2 + r() * 6)}" height="1" fill="${color}" opacity="${n3((0.25 + r() * 0.4) * Math.max(0.2, k.lit))}"/>`;
   }
-  s += lane(c, VW, Math.round(VH * 0.62), 37, 1, 6, tone(0.8), 3);
+  s += `<g${c.p.light}>${shine}</g>`;
+  let lamps = "";
+  for (let x = 8; x < W; x += 26) lamps += `<circle cx="${n(x)}" cy="${n(base - 1.5)}" r="1.3" fill="#ffd89a"/>`;
+  s += `<g${c.p.light} opacity="${n3(k.neon)}">${lamps}</g>`;
   return s;
 }
 
-/** The small hours take the colour out of what's drawn (but not the dark). */
-function greyAt(late: boolean, px: Pix): Pix {
-  if (!late) return px;
-  const grey = new Map<string, string>();
-  return px.map((col) => {
-    let o = grey.get(col);
-    if (!o) {
-      const [rr, g, b] = hex(col);
-      const v = 0.299 * rr + 0.587 * g + 0.114 * b;
-      grey.set(col, (o = toHex([v * 0.96, v * 0.97, v * 1.04])));
+/** A great screen of a made-up picture: a koi in deep water, a jellyfish, or a ringed planet. */
+function mural(kind: number, x: number, y: number, w: number, h: number, r: () => number): string {
+  const cx = x + w / 2;
+  let s = `<rect x="${n(x - 6)}" y="${n(y - 6)}" width="${n(w + 12)}" height="${n(h + 12)}" fill="${radial(cx, y + h / 2, Math.max(w, h) * 0.7, [[0, "#c04aff", 0.35], [1, "#c04aff", 0]])}"/>`;
+  if (kind === 0) {
+    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#0a1440", 1], [1, "#2a0a4a", 1]])}"/>`;
+    for (let i = 0; i < 7; i++) s += `<circle cx="${n(x + r() * w)}" cy="${n(y + r() * h)}" r="${n(2 + r() * 5)}" stroke="#6ad8ff" stroke-width="0.8" opacity="0.6"/>`;
+    // The koi, head up, its tail curling.
+    const fy = y + h * 0.3;
+    const L = Math.min(h * 0.55, w * 1.3);
+    s += `<path d="M${n(cx)} ${n(fy)}C${n(cx + w * 0.3)} ${n(fy + L * 0.15)} ${n(cx + w * 0.22)} ${n(fy + L * 0.6)} ${n(cx)} ${n(fy + L * 0.78)}C${n(cx - w * 0.22)} ${n(fy + L * 0.6)} ${n(cx - w * 0.3)} ${n(fy + L * 0.15)} ${n(cx)} ${n(fy)}Z" fill="${lin(0, fy, 0, fy + L, [[0, "#ff8a3a", 1], [1, "#ff3a5a", 1]])}"/>`;
+    s += `<path d="M${n(cx)} ${n(fy + L * 0.74)}Q${n(cx + w * 0.32)} ${n(fy + L * 0.95)} ${n(cx + w * 0.1)} ${n(fy + L * 1.08)}Q${n(cx)} ${n(fy + L * 0.92)} ${n(cx - w * 0.14)} ${n(fy + L * 1.04)}Q${n(cx - w * 0.2)} ${n(fy + L * 0.9)} ${n(cx)} ${n(fy + L * 0.74)}Z" fill="#ff5a7a" opacity="0.9"/>`;
+    s += `<circle cx="${n(cx - w * 0.05)}" cy="${n(fy + L * 0.3)}" r="${n(w * 0.08)}" fill="#fff4e8"/><circle cx="${n(cx + w * 0.06)}" cy="${n(fy + L * 0.5)}" r="${n(w * 0.06)}" fill="#fff4e8"/>`;
+    s += `<circle cx="${n(cx - w * 0.07)}" cy="${n(fy + L * 0.1)}" r="1.6" fill="#140a28"/><circle cx="${n(cx + w * 0.07)}" cy="${n(fy + L * 0.1)}" r="1.6" fill="#140a28"/>`;
+  } else if (kind === 1) {
+    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#1a0630", 1], [1, "#06142a", 1]])}"/>`;
+    const dy = y + h * 0.28;
+    const R = w * 0.36;
+    for (let i = 0; i < 7; i++) {
+      const sx = cx - R * 0.8 + (i * R * 1.6) / 6;
+      s += `<path d="M${n(sx)} ${n(dy)}Q${n(sx + (i % 2 ? 8 : -8))} ${n(dy + h * 0.25)} ${n(sx)} ${n(dy + h * 0.45)}T${n(sx)} ${n(dy + h * 0.66)}" stroke="${i % 2 ? "#ff6ad0" : "#6ae6ff"}" stroke-width="1.6" opacity="0.85"/>`;
     }
-    return o;
-  });
+    s += `<path d="M${n(cx - R)} ${n(dy)}A${n(R)} ${n(R * 0.85)} 0 0 1 ${n(cx + R)} ${n(dy)}Q${n(cx)} ${n(dy + R * 0.3)} ${n(cx - R)} ${n(dy)}Z" fill="${radial(cx, dy - R * 0.4, R * 1.2, [[0, "#ffe0ff", 1], [0.5, "#ff6ad0", 0.95], [1, "#8a2aff", 0.9]])}"/>`;
+  } else {
+    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#04121e", 1], [1, "#1a0a30", 1]])}"/>`;
+    for (let i = 0; i < 18; i++) s += `<circle cx="${n(x + r() * w)}" cy="${n(y + r() * h)}" r="0.7" fill="#ffffff" opacity="0.8"/>`;
+    const py = y + h * 0.4;
+    const R = w * 0.3;
+    s += `<path d="M${n(cx - R * 1.7)} ${n(py)}A${n(R * 1.7)} ${n(R * 0.45)} -15 0 1 ${n(cx + R * 1.7)} ${n(py)}" stroke="#ffb347" stroke-width="2.4" opacity="0.8"/>`;
+    s += `<circle cx="${n(cx)}" cy="${n(py)}" r="${n(R)}" fill="${radial(cx - R * 0.4, py - R * 0.4, R * 1.6, [[0, "#6affd8", 1], [0.6, "#2a7aff", 1], [1, "#2a0a6a", 1]])}"/>`;
+    s += `<path d="M${n(cx - R * 1.7)} ${n(py)}A${n(R * 1.7)} ${n(R * 0.45)} -15 0 0 ${n(cx + R * 1.7)} ${n(py)}" stroke="#ffb347" stroke-width="2.4"/>`;
+  }
+  // Made-up letters along its foot, and scan lines over it.
+  s += `<rect x="${n(x)}" y="${n(y + h - 26)}" width="${n(w)}" height="26" fill="#ff3fa0" opacity="0.9"/>` + glyphs(x + 6, y + h - 20, w - 12, 2, "#140a28", r);
+  return s + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${pattern(4, 3, `<rect width="4" height="1" fill="#000" opacity="0.22"/>`)}"/>`;
 }
 
-/**
- * The tower with the ring of light, in the view: an aerial, a dome, the drum the ring turns round,
- * a neck, its shoulders and the long shaft of glass down to `base`. A little haze (toward
- * `far`, the sky's middle) sets it back from the street.
- */
-function cityTower(c: Ctx, sx: number, top: number, base: number, far: Rgb): string {
-  const { part } = c;
-  const on = signsOn(part);
-  const night = dark(part);
-  const late = part === "midnight";
-  const W = sx + 40;
-  const drum = top + 25; // the drum, 19 tall
-  const ringY = drum + 14;
-  const neck = drum + 19;
-  const shoulder = neck + 28;
-  const shaft = shoulder + 10;
-  const hazed = (px: Pix) => {
-    px.map((col) => toHex(mix(hex(c.grade(col)), far, 0.16)));
-    spill(c, px, 0, 0);
-    return px.svg(0, 0, c.u);
-  };
-  addLight(c, sx, ringY + 3, 36, CYAN[3]!, part === "golden" ? 0.22 : 0.36);
-  let s = ring(c, sx, ringY, "back", [31, 8.6], [24, 4.8], false);
-  const t = new Pix(W, base + 1);
-  t.rect(sx - 1, top, 2, 15, (x) => STEEL[x < sx ? 6 : 3]!);
-  t.rect(sx - 4, top + 5, 8, 1, STEEL[4]!).rect(sx - 3, top + 9, 6, 1, STEEL[4]!);
-  t.shape(sx - 13, top + 15, sx + 13, drum, (x, y) => ((x + 0.5 - sx) / 13) ** 2 + ((y + 0.5 - drum) / 10) ** 2 <= 1, shade(STEEL, sx - 13, top + 15, 26, 10, 0.6, 0.1));
-  for (let y = drum; y < drum + 19; y++)
-    for (let x = sx - 14; x <= sx + 14; x++) {
-      const edge = x === sx - 14 || x === sx + 14;
-      const trim = y === drum || y === drum + 18 || (y - drum) % 6 === 5;
-      t.set(x, y, trim ? STEEL[x < sx ? 6 : 4]! : edge ? STEEL[x < sx ? 5 : 2]! : ramp(GLASS, 0.7 - (x - sx + 14) / 36 - (y - drum) / 90, x, y));
+/** Made-up letters: rows of short bars, like a line of writing nobody can read. */
+function glyphs(x: number, y: number, w: number, rows: number, color: string, r: () => number): string {
+  let s = "";
+  for (let row = 0; row < rows; row++)
+    for (let gx = x; gx < x + w - 3; ) {
+      const gw = 2 + r() * 5;
+      if (r() < 0.85) s += `<rect x="${n(gx)}" y="${n(y + row * 7)}" width="${n(Math.min(gw, x + w - gx))}" height="4" fill="${color}" opacity="0.9"/>`;
+      gx += gw + 1.5;
     }
-  t.poly(
-    [
-      [sx - 14, neck],
-      [sx + 15, neck],
-      [sx + 10, neck + 5],
-      [sx - 9, neck + 5],
-    ],
-    shade(STEEL, sx - 14, neck, 29, 5, 0.5),
-  );
-  for (let y = neck + 5; y < shoulder; y++)
-    for (let x = sx - 9; x <= sx + 9; x++) {
-      const fin = x === sx - 9 || x === sx - 3 || x === sx + 3 || x === sx + 9;
-      t.set(x, y, fin ? STEEL[x === sx - 9 ? 6 : x === sx + 9 ? 2 : 4]! : ramp(GLASS, 0.6 - (x - sx + 9) / 40 - (y - neck) / 120, x, y));
+  return s;
+}
+
+/** A great screen on a tower's face: a hex net, a target, lines of letters or a sound wave, in two colours. */
+function screen(kind: number, x: number, y: number, w: number, h: number, a: string, b: string, r: () => number): string {
+  let s = `<rect x="${n(x - 4)}" y="${n(y - 4)}" width="${n(w + 8)}" height="${n(h + 8)}" fill="${a}" opacity="0.14"/>`;
+  s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(x, y, x + w, y + h, [[0, "#140a28", 1], [1, "#2a0c3a", 1]])}"/>`;
+  if (kind === 0) {
+    const cell = Math.max(10, w / 5);
+    const hexes = pattern(cell * 1.5, cell * 0.866, `<path d="M${n(cell * 0.25)} 0H${n(cell * 0.75)}L${n(cell)} ${n(cell * 0.433)}L${n(cell * 0.75)} ${n(cell * 0.866)}H${n(cell * 0.25)}L0 ${n(cell * 0.433)}Z" stroke="${a}" stroke-width="1.4" fill="none"/>`);
+    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hexes}" opacity="0.85"/>`;
+    s += `<rect x="${n(x)}" y="${n(y + h * 0.55)}" width="${n(w)}" height="${n(h * 0.45)}" fill="${lin(0, y + h * 0.55, 0, y + h, [[0, b, 0], [1, b, 0.8]])}"/>`;
+  } else if (kind === 1) {
+    const cx = x + w / 2;
+    const cy = y + h * 0.42;
+    const R = Math.min(w, h) * 0.38;
+    for (let i = 0; i < 4; i++) s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * (1 - i * 0.22))}" stroke="${i % 2 ? b : a}" stroke-width="${n(R * 0.1)}"/>`;
+    s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * 0.18)}" fill="${b}"/>`;
+    s += glyphs(x + 6, y + h * 0.78, w - 12, 2, "#ffffff", r);
+  } else if (kind === 2) {
+    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h * 0.3)}" fill="${a}" opacity="0.9"/>`;
+    s += glyphs(x + 6, y + 8, w - 12, 2, "#140a28", r);
+    s += glyphs(x + 6, y + h * 0.38, w - 12, Math.max(2, Math.floor((h * 0.55) / 7)), b, r);
+  } else {
+    const bars = 12;
+    for (let i = 0; i < bars; i++) {
+      const bh = h * (0.15 + r() * 0.7);
+      s += `<rect x="${n(x + 4 + (i * (w - 8)) / bars)}" y="${n(y + h - 6 - bh)}" width="${n((w - 8) / bars - 2)}" height="${n(bh)}" fill="${lin(0, y + h - bh, 0, y + h, [[0, a, 1], [1, b, 1]])}"/>`;
     }
-  // Its shoulders step out, then the shaft runs down, glass between steel columns, with a broad
-  // soft reflection across it.
-  t.rect(sx - 21, shoulder, 43, shaft - shoulder, (x, y) => ramp(GLASS, 0.52 - (y - shoulder) / 50 - (x - sx + 21) / 200, x, y));
-  t.rect(sx - 21, shoulder, 43, 1, STEEL[5]!).rect(sx - 21, shoulder + 1, 43, 1, STEEL[2]!);
-  for (let y = shaft; y < base; y++)
-    for (let x = sx - 19; x <= sx + 19; x++) {
-      const col = (x - sx + 19) % 6 === 0;
-      const d = (x - sx + 4) * 1.1 + (y - shaft) * 0.3 - 30;
-      const refl = Math.max(0, 1 - Math.abs(d) / 26);
-      t.set(x, y, col ? STEEL[x < sx ? 4 : 2]! : ramp(GLASS, 0.4 + refl * 0.14 - (x - sx) / 160 - (y - shaft) / (base * 4), x, y));
-    }
-  t.rect(sx - 20, shaft, 1, base - shaft, STEEL[6]!).rect(sx + 20, shaft, 1, base - shaft, STEEL[2]!);
-  s += hazed(t);
-  // Light from inside after dark: the drum's floors, the neck, a scatter of floors down the shaft.
-  if (on) {
-    const g = new Pix(W, base + 1);
-    for (const y of [drum + 2, drum + 8, drum + 14])
-      for (let x = sx - 13; x <= sx + 13; x++) if (hash(x >> 2, y) % 4) g.rect(x, y, 1, 3, (hash(x >> 2, y) % 5 ? COOL : WARM)[night ? 3 : 2]!);
-    for (let y = neck + 7; y < shoulder - 1; y += 4) if (hash(sx, y) % 3) g.rect(sx - 8, y, 5, 2, COOL[2]!).rect(sx + 4, y, 5, 2, COOL[2]!);
-    for (let y = shaft + 3; y < base - 2; y += 5)
-      for (let x = sx - 17; x <= sx + 13; x += 6) if (hash(x, y) % 100 < (late ? 8 : night ? 24 : 8)) g.rect(x, y, 5, 2, hash(x, y + 1) % 3 ? WARM[night ? 2 : 1]! : COOL[2]!);
-    s += glow(c, g);
   }
-  s += ring(c, sx, ringY, "front", [31, 8.6], [24, 4.8], false);
-  const red = new Pix(2, 2).rect(0, 0, 2, 2, RED[4]!);
-  s += beacon(c, glow(c, red, sx - 1, top - 1), 2.4, 0) + beacon(c, glow(c, red, sx - 22, shoulder - 2), 2.4, 1.2) + beacon(c, glow(c, red, sx + 20, shoulder - 2), 2.4, 0.6);
+  // Scan lines over it.
+  return s + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${pattern(4, 3, `<rect width="4" height="1" fill="#000" opacity="0.25"/>`)}"/>`;
+}
+
+/** The tower with the ring of light, standing at x from `top` (its aerial's tip) to `base`. */
+function ringTower(c: Ctx, x: number, top: number, base: number, k: (typeof CITY)[DayPart]): string {
+  const on = signsOn(c.part);
+  const sw = 50;
+  const drum = top + 58;
+  const ringY = drum + 18;
+  const shaftTop = drum + 62;
+  const metal = (x0: number, x1: number) => lin(x0, 0, x1, 0, [[0, toHex(mix(hex(k.mid), hex(k.edge), 0.45)), 1], [0.45, k.mid, 1], [1, toHex(mix(hex(k.mid), hex("#000000"), 0.4)), 1]]);
+  const ringColor = on ? "#2ee6f6" : "#b8c6d8";
+  let s = "";
+  // Aerial and dome.
+  s += `<rect x="${n(x - 1)}" y="${n(top)}" width="2" height="${n(drum - top - 14)}" fill="${metal(x - 1, x + 1)}"/>`;
+  s += beacon(c, `<circle cx="${n(x)}" cy="${n(top + 2)}" r="2.4" fill="#ff3a4a"/><circle cx="${n(x)}" cy="${n(top + 2)}" r="7" fill="#ff3a4a" opacity="0.25"/>`, 1.6, 0);
+  s += `<path d="M${n(x - 18)} ${n(drum)}Q${n(x - 17)} ${n(drum - 22)} ${n(x)} ${n(drum - 24)}Q${n(x + 17)} ${n(drum - 22)} ${n(x + 18)} ${n(drum)}Z" fill="${metal(x - 18, x + 18)}"/>`;
+  // The back of the ring, the drum, the front of the ring.
+  const ring = (front: boolean) => {
+    const d = front ? `M${n(x - 52)} ${n(ringY)}A52 13 0 0 0 ${n(x + 52)} ${n(ringY)}` : `M${n(x - 52)} ${n(ringY)}A52 13 0 0 1 ${n(x + 52)} ${n(ringY)}`;
+    return `<path d="${d}" stroke="${ringColor}" stroke-width="12" opacity="${on ? 0.18 : 0.1}"/><path d="${d}" stroke="${ringColor}" stroke-width="4" opacity="${on ? 0.95 : 0.7}"/><path d="${d}" stroke="#ffffff" stroke-width="1.2" opacity="${on ? 0.9 : 0.4}"/>`;
+  };
+  s += `<g${on ? c.p.light : ""}>${ring(false)}</g>`;
+  s += `<rect x="${n(x - 22)}" y="${n(drum)}" width="44" height="40" rx="4" fill="${metal(x - 22, x + 22)}"/>`;
+  if (on) s += `<g${c.p.light}>${[8, 16, 24, 32].map((dy) => `<rect x="${n(x - 18)}" y="${n(drum + dy)}" width="36" height="2" fill="#bfe8ff" opacity="0.7"/>`).join("")}</g>`;
+  s += `<g${on ? c.p.light : ""}>${ring(true)}</g>`;
+  // The neck and the shoulders, then the shaft to the ground.
+  s += `<path d="M${n(x - 12)} ${n(drum + 40)}L${n(x - 14)} ${n(shaftTop - 10)}H${n(x + 14)}L${n(x + 12)} ${n(drum + 40)}Z" fill="${metal(x - 14, x + 14)}"/>`;
+  s += `<path d="M${n(x - sw / 2 - 6)} ${n(shaftTop)}L${n(x - 14)} ${n(shaftTop - 12)}H${n(x + 14)}L${n(x + sw / 2 + 6)} ${n(shaftTop)}Z" fill="${metal(x - sw / 2, x + sw / 2)}"/>`;
+  s += `<rect x="${n(x - sw / 2)}" y="${n(shaftTop)}" width="${sw}" height="${n(base - shaftTop)}" fill="${metal(x - sw / 2, x + sw / 2)}"/>`;
+  s += `<path d="M${n(x - sw / 2 + 4)} ${n(base)}L${n(x + sw / 2 - 4)} ${n(shaftTop + 40)}V${n(shaftTop + 90)}L${n(x - sw / 2 + 4)} ${n(base - 0)}Z" fill="#ffffff" opacity="0.05"/>`;
+  let strips = "";
+  for (const dx of [-sw / 2 + 3, -8, 8, sw / 2 - 3]) strips += `<rect x="${n(x + dx - 0.7)}" y="${n(shaftTop + 4)}" width="1.4" height="${n(base - shaftTop - 4)}" fill="${on ? "#2ee6f6" : "#9aa8bc"}" opacity="${on ? 0.8 : 0.4}"/>`;
+  if (on) for (let y = shaftTop + 14; y < base - 10; y += 22) strips += `<rect x="${n(x - sw / 2 + 6)}" y="${n(y)}" width="${sw - 12}" height="2" fill="#ffd89a" opacity="${n3(0.25 + ((y * 7) % 5) / 10)}"/>`;
+  s += `<g${on ? c.p.light : ""}>${strips}</g>`;
+  if (on) s += beacon(c, `<circle cx="${n(x - sw / 2 - 4)}" cy="${n(shaftTop - 2)}" r="1.8" fill="#ff3a4a"/><circle cx="${n(x + sw / 2 + 4)}" cy="${n(shaftTop - 2)}" r="1.8" fill="#ff3a4a"/>`, 1.6, 0.8);
   return s;
 }
 
