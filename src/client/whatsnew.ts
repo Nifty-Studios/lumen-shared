@@ -21,6 +21,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       { title: "Writing under your theme", body: "In the writing studio, the theme now reaches the document, the corkboard and the outline, and the inspector beside it is see-through, so the art shows behind it. Ctrl Alt I still hides it." },
       { title: "Your account, your choice", body: "Settings > Account can now delete your account and everything it owns on the server, and you choose whether to keep the notes on this device. You can also do it on the web." },
       { title: "Privacy and terms", body: "Settings > About has the privacy policy, the terms, the open-source software Lumen is made with, and where its code lives." },
+      { title: "Read on paper or on your theme", body: "PDFs, Word files and books now have a Paper / Theme switch at the top. On the theme, the white page turns to glass and the text takes your theme's colors. Pages with photos or colorful diagrams don't recolor well, so Lumen marks them and keeps them on paper, unless you ask for that page on the theme." },
+      { title: "Open ePub books", body: "Open an .epub from Notes and it becomes a book you can read and mark up in Lumen, with its chapters in order and its pictures kept. The original file stays with it." },
     ],
   },
   {
