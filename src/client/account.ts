@@ -181,6 +181,22 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
       previous = undefined;
       await db.delete(meta).where(eq(meta.key, KEYS.previous));
     },
+    /**
+     * Deletes the account on the server for good (its password confirms it): its workspaces,
+     * shares, friends, notifications, words and files. Then forgets it here; the notes on this
+     * device are left for the caller to keep or clear.
+     */
+    async deleteAccount(password: string) {
+      await authed("/auth/delete-account", { method: "POST", body: JSON.stringify({ password }) });
+      account = undefined;
+      previous = undefined;
+      access = { spaces: [], pages: [] };
+      skipped = true;
+      remindAt = Date.now() + REMIND_EVERY;
+      await db.batch([save(KEYS.skipped, true), save(KEYS.remindAt, remindAt)]);
+      await db.delete(meta).where(inArray(meta.key, [KEYS.account, KEYS.access, KEYS.previous]));
+      emit();
+    },
     /** The server said the session is no longer valid (signed out elsewhere, or expired). */
     async expire() {
       account = undefined;

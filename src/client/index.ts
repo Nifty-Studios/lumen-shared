@@ -341,6 +341,20 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       await sync?.sync().catch(() => {});
       await account.signOutLocally();
     },
+
+    /**
+     * Deletes the signed-in account and everything the server keeps for it (the password
+     * confirms it). `keepNotes`: leave this device's notes here, local only (they are the
+     * person's own copy); otherwise the device is cleared and starts fresh. Apps reload their
+     * views afterwards.
+     */
+    async deleteAccount(password: string, { keepNotes = false } = {}) {
+      await account.deleteAccount(password);
+      if (!keepNotes) {
+        await clearDevice();
+        await workspace.bootstrap();
+      }
+    },
   };
 
   /**

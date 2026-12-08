@@ -30,6 +30,19 @@ Golden = golden, Night = night, Midnight = midnight.
 The weather happens in every part: rain or snow falls over the whole window (section 6), puddles
 or settled snow show on the ground, and the theme's own colours keep the hour.
 
+**The snow day** (`snowDay(c)` in medieval.ts: snowing, and morning, afternoon or golden hour) is
+an extra scene on top of the hour, never a replacement for it. The princess comes down from her
+tower (her window is empty and her footprints lead from the door) and builds a snowman under the
+oak, patting and packing it while it goes up a ball at a time (`px-f4`: base, body, head, then
+dressed in the knight's blue scarf with a carrot nose and holly). The knight puts his harp down
+and stands guard, sword planted, turning to look one way and then the other (`lookAround`, the
+sprite and its mirror image taking turns). **Everything else stays as the hour has it**: his
+wounds, his broken helm and torn cape, the blood on the grass, the dented or split shield, the
+arrows, the size of the dragon (which keeps by his back while the snowman takes its spot), and
+her tears from the afternoon on. The corner (Settings and the phone) has a small pair of them at
+the tower's foot. Still art shows the finished snowman. `scenes.test.ts` checks that the snow day
+changes none of the story.
+
 ## 2. The pieces and where they sit
 
 The registry (`shared/src/scenes/index.ts`) gives every theme the same slots, and two optional
@@ -152,7 +165,8 @@ look is animated (with motion set to "still" the art has no classes at all). The
 
 | Helper (medieval.ts) | Class | What it does |
 |---|---|---|
-| `frames(c, pics, ...)` | `px-f2` / `px-f3` | Two or three pictures of one thing take turns (flames, flags, the strumming hand, a swinging lantern, the grazing horse) |
+| `frames(c, pics, ...)` | `px-f2` / `px-f3` / `px-f4` | Two to four pictures of one thing take turns (flames, flags, the strumming hand, a swinging lantern, the grazing horse, the snowman going up) |
+| `lookAround(c, body, blood, ...)` | `px-f2` | A figure and its mirror image take turns: the knight on guard looking left, then right |
 | `drift(c, body, dx, dy, ...)` | `px-rise`, `px-ember`, `px-smoke`, `px-song`, `px-zzz`, `px-leaf` | Moves off and fades in `steps(--n)`, one pixel a step (notes, embers, smoke, leaves) |
 | `nudge(c, body, ...)` | `px-nudge` | A whole layer shifts one pixel and back in the wind (leaf clumps, ivy, the spider) |
 | `wander(c, body, path, ...)` | `px-wander`, `px-firefly` | Flits to three points and home, a pixel a step (butterflies, bats; fireflies also blink) |

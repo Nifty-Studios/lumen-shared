@@ -82,6 +82,9 @@ if (platform === "windows" && !entryOnly) {
 put("index.html", join(dir, "index.html"), "text/html"); // the page declares utf-8 itself
 console.log(`\nDownload page: ${BASE}/index.html\n${platform}: ${BASE}/${LATEST[platform]}`);
 
+/** The public pages on the sync server (shared/src/legal.ts). */
+const WEB = "https://lumen-sync.fly.dev";
+
 function page(m) {
   const card = (key, title, note, icon) => {
     const r = m[key];
@@ -118,6 +121,8 @@ function page(m) {
   .text span { font-size: 13px; color: rgba(245,243,238,.6); }
   .get { padding: 8px 14px; border-radius: 12px; background: #8ab4ff; color: #0b0c1a; font-weight: 500; font-size: 14px; }
   small { display: block; margin-top: 18px; color: rgba(245,243,238,.55); font-size: 12.5px; line-height: 1.5; }
+  .legal { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 16px; font-size: 12.5px; }
+  .legal a { color: rgba(245,243,238,.7); }
 </style></head>
 <body><div class="sun"></div>
 <main>
@@ -126,5 +131,6 @@ function page(m) {
   ${card("windows", "Windows", "Installer", win)}
   ${card("android", "Android", "Phone app", phone)}
   <small>Windows may warn that the installer is from an unknown publisher: choose “More info”, then “Run anyway”. On Android, allow installing from your browser when asked.</small>
+  <nav class="legal"><a href="${WEB}/privacy">Privacy</a><a href="${WEB}/terms">Terms</a><a href="${WEB}/account/delete">Delete an account</a></nav>
 </main></body></html>`;
 }

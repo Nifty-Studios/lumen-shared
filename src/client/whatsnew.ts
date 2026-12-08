@@ -14,6 +14,16 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.0",
+    title: "A snow day in the ballad",
+    items: [
+      { title: "Snow in the Medieval theme", body: "When it snows by day, the princess comes down from her tower and builds a snowman by the oak, while the knight stands guard with his sword, looking one way and then the other. The story goes on as before: his wounds stay, the dragon keeps its size, and she still cries as the day wears on." },
+      { title: "Writing under your theme", body: "In the writing studio, the theme now reaches the document, the corkboard and the outline, and the inspector beside it is see-through, so the art shows behind it. Ctrl Alt I still hides it." },
+      { title: "Your account, your choice", body: "Settings > Account can now delete your account and everything it owns on the server, and you choose whether to keep the notes on this device. You can also do it on the web." },
+      { title: "Privacy and terms", body: "Settings > About has the privacy policy, the terms, the open-source software Lumen is made with, and where its code lives." },
+    ],
+  },
+  {
     version: "2.1.0",
     title: "A new theme: Medieval",
     items: [

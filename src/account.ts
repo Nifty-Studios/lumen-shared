@@ -40,6 +40,11 @@ export const logInRequestSchema = z.object({
 });
 export type LogInRequest = z.input<typeof logInRequestSchema>;
 
+/** Deleting an account: the password confirms it (in the apps, with the session's token). */
+export const deleteAccountRequestSchema = z.object({ password: z.string().min(1).max(200) });
+/** The same from the web page, which has no session: the email and the password. */
+export const deleteAccountFormSchema = z.object({ email, password: z.string().min(1).max(200) });
+
 export const userSchema = z.object({ id: z.string(), email: z.string(), name: z.string() });
 export type User = z.infer<typeof userSchema>;
 

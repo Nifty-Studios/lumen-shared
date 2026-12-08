@@ -126,6 +126,28 @@ describe("scenes", () => {
     expect(scenePanel("medieval", at("night", "clear", true), 900)!.svg).not.toMatch(/data-actor="princess"/);
   });
 
+  it("adds a snow day to the ballad without changing where the story is", () => {
+    const wounds = /fill="#(b41a20|e0342e|7e0f16)"/;
+    for (const time of ["dawn", "day", "golden"] as const) {
+      const clear = sceneRail("medieval", at(time, "clear", true), 900).svg;
+      const snowy = sceneRail("medieval", at(time, "snow", true), 900).svg;
+      // She comes down to build her snowman beside him (and leaves her window).
+      expect(clear).not.toMatch(/data-actor="princess"/);
+      expect(snowy).toMatch(/data-actor="princess"/);
+      expect(scenePanel("medieval", at(time, "snow", true), 900)!.svg).not.toMatch(/data-actor="princess"/);
+      expect(sceneCorner("medieval", at(time, "snow", true)).svg).toMatch(/data-actor="princess"/);
+      // He keeps his wounds and the dragon its size: only the harp is put down.
+      expect(wounds.test(snowy)).toBe(wounds.test(clear));
+      expect((snowy.match(/data-actor="dragon"/g) ?? []).length).toBe((clear.match(/data-actor="dragon"/g) ?? []).length);
+      expect(snowy).toMatch(/lm-px-f4/);
+    }
+    expect(wounds.test(sceneRail("medieval", at("day", "snow", true), 900).svg)).toBe(true);
+    // After dark nobody builds anything.
+    for (const time of ["night", "midnight"] as const) expect(sceneRail("medieval", at(time, "snow", true), 900).svg).not.toMatch(/data-actor="princess"/);
+    // Still art shows the finished snowman, so the phone gets it too.
+    expect(sceneRail("medieval", at("day", "snow", true, false), 900).svg).not.toMatch(/lm-/);
+  });
+
   it("fills the sidebar and brings its own rain only where a theme draws them", () => {
     expect(sceneHasPanel("medieval")).toBe(true);
     expect(sceneHasWeather("medieval")).toBe(true);

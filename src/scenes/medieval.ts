@@ -221,12 +221,13 @@ const glow = (c: Ctx, px: Pix, ox = 0, oy = 0, attrs = "") => px.svg(ox * c.u, o
 
 /**
  * Pictures of one thing that take turns (a flame, a flag, grass in the wind): `period` seconds
- * for the round, which should split into tenths per picture so the turns meet exactly.
+ * for the round, which should split into tenths per picture so the turns meet exactly. Two,
+ * three or four pictures; when the art is still, only the first shows.
  */
 function frames(c: Ctx, pics: Pix[], ox: number, oy: number, period: number, delay = 0, lit = true): string {
   const write = (px: Pix) => (lit ? out(c, px, ox, oy) : glow(c, px, ox, oy));
   if (!c.animated) return write(pics[0]!);
-  const cls = pics.length === 3 ? "px-f3" : "px-f2";
+  const cls = pics.length === 4 ? "px-f4" : pics.length === 3 ? "px-f3" : "px-f2";
   return pics.map((px, i) => `<g${c.p.move(cls, undefined, delay + (i * period) / pics.length, period)}>${write(px)}</g>`).join("");
 }
 
@@ -501,11 +502,12 @@ function neckAt(x: number): number {
  * afternoon; by golden hour his cape is in holes and half his helm is broken away, so you see
  * his face. Wounds go in `blood` (they keep their red at every hour).
  */
-function knightStanding(state: KnightState): { body: Pix; hands: Pix[]; blood: Pix } {
+function knightStanding(state: KnightState, pose: "harp" | "guard" = "harp"): { body: Pix; hands: Pix[]; blood: Pix } {
   const k = new Pix(40, 60);
   const S = STEEL;
   const B = BLUE;
   const battered = state === "battered";
+  const guard = pose === "guard";
   // His cape, behind him from the shoulders to the calves, falling in folds.
   k.poly(
     [
@@ -598,7 +600,9 @@ function knightStanding(state: KnightState): { body: Pix; hands: Pix[]; blood: P
   k.rect(24, 25, 4, 6, cols(S, 24, [3, 3, 2, 1]));
   k.rect(12, 30, 14, 4, rows(S, 30, [4, 4, 3, 1]));
   k.set(24, 30, S[5]!).set(25, 30, S[5]!);
-  k.line(13, 24.5, 9, 25.5, 2.5, S[2]!);
+  // On guard, the far arm comes down to the sword's grip instead of up to the strings.
+  if (guard) k.line(13, 24.5, 10.5, 28.5, 2.5, S[2]!);
+  else k.line(13, 24.5, 9, 25.5, 2.5, S[2]!);
   // The great helm: an eye slit, breaths, rivets, and a gold cross down the face.
   k.rect(12, 7, 13, 13, cols(S, 12, [3, 4, 5, 6, 6, 5, 4, 4, 3, 3, 2, 2, 1]));
   k.rect(13, 6, 11, 1, cols(S, 13, [4, 5, 6, 5, 4, 4, 3, 3, 2, 2, 1]));
@@ -659,6 +663,50 @@ function knightStanding(state: KnightState): { body: Pix; hands: Pix[]; blood: P
     k.set(16, 10, HAIR[2]!).set(16, 11, HAIR[1]!);
   }
   k.outline(INK);
+  if (battered) {
+    // Holes torn through the cape, and a ragged hem.
+    for (const [x, y, w, h] of [
+      [29, 32, 2, 2],
+      [30, 39, 2, 3],
+      [29, 46, 2, 2],
+      [31, 50, 2, 2],
+      [33, 44, 1, 2],
+    ] as const) {
+      for (let j = -1; j <= h; j++)
+        for (let i = -1; i <= w; i++) {
+          const inside = i >= 0 && i < w && j >= 0 && j < h;
+          if (inside) k.set(x + i, y + j, null);
+          else if (k.get(x + i, y + j) && BLUE.includes(k.get(x + i, y + j)!)) k.set(x + i, y + j, B[0]!);
+        }
+    }
+    const cape = (x: number, y: number) => {
+      const col = k.get(x, y);
+      return !!col && (BLUE.includes(col) || col === INK);
+    };
+    for (const [x, y] of [
+      [28, 55],
+      [31, 55],
+      [33, 54],
+      [34, 55],
+    ] as const)
+      for (const yy of [y, y + 1]) if (cape(x, yy)) k.set(x, yy, null);
+  }
+  const blood = woundsOf(state);
+  if (guard) {
+    // His sword planted point-down in front of him, both hands on the grip.
+    const sw = new Pix(40, 60);
+    sw.rect(9, 35, 2, 24, (x) => (x === 9 ? S[6]! : S[4]!)).set(9, 59, S[5]!).set(10, 59, null);
+    sw.rect(5, 33, 10, 2, rows(GOLD, 33, [4, 2])).set(5, 34, GOLD[1]!).set(14, 33, GOLD[3]!);
+    sw.rect(9, 26, 2, 7, (_x, y) => WOOD[y % 2 ? 1 : 2]!);
+    sw.ellipse(10, 25, 1.7, 1.5, GOLD[4]!).set(9, 24, GOLD[5]!);
+    sw.outline(INK);
+    k.stamp(sw, 0, 0);
+    // The gauntlets round the grip: the far hand above, the near one under it.
+    k.rect(8, 27, 5, 2, S[3]!).set(8, 27, S[4]!).set(9, 27, S[4]!);
+    k.rect(8, 30, 5, 3, S[4]!).set(8, 30, S[5]!).set(9, 30, S[5]!).rect(8, 32, 5, 1, S[2]!);
+    k.set(7, 27, INK).set(7, 28, INK).set(7, 30, INK).set(7, 31, INK).set(7, 32, INK);
+    return { body: k, hands: [], blood };
+  }
   // The harp: a gilded neck, a wooden pillar in front, the soundbox against his chest.
   k.taper(
     [
@@ -688,34 +736,11 @@ function knightStanding(state: KnightState): { body: Pix; hands: Pix[]; blood: P
     h.rect(8, y, 4, 3, S[4]!).set(8, y, S[5]!).set(9, y, S[5]!).rect(8, y + 3, 4, 1, S[2]!).set(7, y + 1, INK).set(7, y + 2, INK);
     return h;
   });
-  if (battered) {
-    // Holes torn through the cape, and a ragged hem.
-    for (const [x, y, w, h] of [
-      [29, 32, 2, 2],
-      [30, 39, 2, 3],
-      [29, 46, 2, 2],
-      [31, 50, 2, 2],
-      [33, 44, 1, 2],
-    ] as const) {
-      for (let j = -1; j <= h; j++)
-        for (let i = -1; i <= w; i++) {
-          const inside = i >= 0 && i < w && j >= 0 && j < h;
-          if (inside) k.set(x + i, y + j, null);
-          else if (k.get(x + i, y + j) && BLUE.includes(k.get(x + i, y + j)!)) k.set(x + i, y + j, B[0]!);
-        }
-    }
-    const cape = (x: number, y: number) => {
-      const col = k.get(x, y);
-      return !!col && (BLUE.includes(col) || col === INK);
-    };
-    for (const [x, y] of [
-      [28, 55],
-      [31, 55],
-      [33, 54],
-      [34, 55],
-    ] as const)
-      for (const yy of [y, y + 1]) if (cape(x, yy)) k.set(x, yy, null);
-  }
+  return { body: k, hands, blood };
+}
+
+/** His wounds, in the knight's 40 x 60 pixels: they keep their red at every hour. */
+function woundsOf(state: KnightState): Pix {
   const blood = new Pix(40, 60);
   if (state !== "fine") {
     const spots: [number, number, number][] = [
@@ -776,7 +801,7 @@ function knightStanding(state: KnightState): { body: Pix; hands: Pix[]; blood: P
       );
     for (const [x, y, i] of spots) blood.set(x, y, BLOOD[i]!);
   }
-  return { body: k, hands, blood };
+  return blood;
 }
 
 /** The knight fallen on his back beside the oak, head to the right, a sword standing in his chest. */
@@ -912,6 +937,265 @@ function harpFallen(): Pix {
   h.set(7, 8, LINEN[4]!).set(13, 6, LINEN[4]!).set(14, 7, LINEN[4]!);
   h.outline(INK);
   return h;
+}
+
+// ---- the snow day ----------------------------------------------------------------------------
+//
+// When it snows while the characters are out (morning to golden hour), she comes down from her
+// tower and builds a snowman under the oak, and the knight stands guard beside her, sword planted,
+// turning to look one way and then the other.
+
+const GOWN = ["#561e4c", "#8a2f6c", "#bd4f8c", "#e584b0", "#f6bcd6"];
+const PHAIR = ["#9a5e1e", "#d49a34", "#f2cf62", "#fae49a"];
+const PSKIN = ["#cf8a68", "#efb894", "#f8d6bc"];
+const CLOAK = ["#24102e", "#3c1c4e", "#57306c", "#734a8a"];
+const ERMINE = ["#8e8a9a", "#c8c2c4", "#ece6e0", "#ffffff"];
+const MITTEN = ["#8c1c26", "#c42e30", "#ec5040"];
+const SNOWS = ["#6f7f9c", "#97a6c0", "#c3cee0", "#e6edf7", "#ffffff"];
+
+/** She's out and it's snowing: the snowman, the knight on guard, her window empty. */
+const snowDay = (c: Ctx) => awake(c.part) && c.p.look.snow;
+
+/**
+ * The princess out in the snow, facing right toward her snowman: a plum cloak trimmed with
+ * ermine over her pink gown, red mittens, her crown. "high" pats the snowman's head; "low" bends
+ * to pack snow on its body. She still cries from the afternoon on, as she does at her window.
+ */
+function princessOut(reach: "high" | "low", part: DayPart): Pix {
+  const g = new Pix(24, 46);
+  const bob = reach === "low" ? 2 : 0;
+  // Her cloak behind her, to the ground.
+  g.poly(
+    [
+      [8, 13 + bob],
+      [12, 13 + bob],
+      [11, 24],
+      [8.5, 34],
+      [6, 44],
+      [1, 45],
+      [3, 36],
+      [5, 24],
+    ],
+    shade(CLOAK, 1, 13, 12, 32, 0.45),
+  );
+  // The far arm, behind her, reaching to the snow too.
+  const far: Pt[] =
+    reach === "high"
+      ? [
+          [10.5, 16 + bob],
+          [15, 21],
+          [19, 25],
+        ]
+      : [
+          [10.5, 16 + bob],
+          [14.5, 24],
+          [18, 32],
+        ];
+  g.taper(far, 2.6, 2.2, GOWN[1]!);
+  const [fx, fy] = far[2]!;
+  g.ellipse(fx + 0.5, fy + 0.5, 1.4, 1.4, MITTEN[0]!);
+  // The gown: a full skirt with folds, lit from the upper left.
+  g.poly(
+    [
+      [8.5, 23],
+      [15.5, 23],
+      [19, 33],
+      [21, 44],
+      [3, 44],
+      [5.5, 33],
+    ],
+    (x, y) => {
+      const t = (y - 23) / 21;
+      const fold = [10, 13.5, 17].some((f) => x === Math.round(f + (f - 12) * t * 0.9));
+      return fold ? GOWN[1]! : ramp(GOWN, 1.02 - t * 0.35 - (x - 3) / 30, x, y);
+    },
+  );
+  g.rect(3, 44, 19, 2, (x, y) => ERMINE[y === 44 ? (x < 10 ? 3 : 2) : x % 5 === 2 ? 0 : 1]!);
+  for (const x of [6, 11, 16]) g.set(x, 45, INK);
+  // Her bodice, a gold sash at the waist, ermine at her collar.
+  g.poly(
+    [
+      [9, 14 + bob],
+      [15, 14 + bob],
+      [15.5, 23],
+      [8.5, 23],
+    ],
+    shade(GOWN, 8.5, 14, 7, 9, 0.5, 0.15),
+  );
+  g.rect(9, 22, 7, 1, rows(GOLD, 22, [3])).set(9, 22, GOLD[4]!);
+  g.ellipse(12, 14 + bob, 4.2, 1.6, (x) => ERMINE[x < 11 ? 3 : 2]!).set(13, 14 + bob, ERMINE[0]!);
+  // Her hair down her back, her face turned to the snowman, her crown.
+  g.taper(
+    [
+      [9.5, 8 + bob],
+      [8.5, 16 + bob],
+      [8, 24],
+    ],
+    4.4,
+    3,
+    (x, y) => ramp(PHAIR, 0.9 - (y - 8) / 30 - (x - 6) / 14, x, y),
+  );
+  g.rect(12, 11 + bob, 2, 3, PSKIN[0]!);
+  g.ellipse(11.5, 7 + bob, 4.2, 4.4, shade(PHAIR, 7, 2.5, 9, 9, 0.4, 0.15));
+  g.ellipse(13.6, 8.6 + bob, 2.8, 3.3, (x, y) => PSKIN[x > 14 ? 2 : y > 10 + bob ? 0 : 1]!);
+  g.rect(11, 4 + bob, 6, 2, (x) => PHAIR[x < 14 ? 2 : 3]!).set(16, 6 + bob, PHAIR[2]!);
+  g.set(16, 9 + bob, PSKIN[1]!);
+  g.set(15, 8 + bob, "#2a1830").set(15, 10 + bob, "#f0a0a8").set(15, 11 + bob, "#c04a62");
+  // The story doesn't stop for the snow: her tear from the afternoon, running by golden hour.
+  if (part !== "morning") g.set(15, 9 + bob, "#9fd0ff");
+  if (part === "golden") g.set(16, 10 + bob, "#9fd0ff");
+  g.rect(9.5, 2 + bob, 5, 1, GOLD[3]!).set(10, 1 + bob, GOLD[4]!).set(12, 1 + bob, GOLD[4]!).set(12, 0 + bob, GOLD[5]!).set(14, 1 + bob, GOLD[4]!);
+  g.set(12, 2 + bob, BLOOD[3]!);
+  // The near arm in its sleeve, and a red mitten on the snow.
+  const near: Pt[] =
+    reach === "high"
+      ? [
+          [14, 15 + bob],
+          [17.5, 18],
+          [20.5, 21.5],
+        ]
+      : [
+          [14, 15 + bob],
+          [17, 22],
+          [20, 29.5],
+        ];
+  g.taper(near, 2.8, 2.4, (x, y) => ramp(GOWN, 0.95 - (y - 15) / 22, x, y));
+  const [hx, hy] = near[2]!;
+  g.ellipse(hx + 0.6, hy + 0.6, 1.6, 1.6, (x) => MITTEN[x <= hx ? 2 : 1]!);
+  g.outline(INK);
+  return g;
+}
+
+/** The snowman at each stage of building: the base, the body, the head, then dressed. */
+function snowman(stage: 0 | 1 | 2 | 3): Pix {
+  const m = new Pix(22, 30);
+  const ball = (cx: number, cy: number, rx: number, ry: number) => m.ellipse(cx, cy, rx, ry, shade(SNOWS, cx - rx, cy - ry, rx * 2, ry * 2, 0.45, 0.05));
+  if (stage === 3) {
+    // Twig arms, one waving up.
+    m.taper(
+      [
+        [6, 16],
+        [2.5, 12.5],
+        [1, 10],
+      ],
+      1.2,
+      1,
+      WOOD[2]!,
+    ).set(2, 12, WOOD[3]!).set(0, 10, WOOD[2]!);
+    m.taper(
+      [
+        [16, 16],
+        [19.5, 14],
+        [21, 11],
+      ],
+      1.2,
+      1,
+      WOOD[2]!,
+    ).set(20, 14, WOOD[3]!).set(21, 10, WOOD[2]!);
+  }
+  ball(11, 24.5, 7.5, 5.5);
+  if (stage >= 1) ball(11, 16, 5.5, 4.5);
+  if (stage >= 2) ball(11, 8.5, 4, 3.8);
+  m.outline("#3a4258");
+  if (stage === 3) {
+    // Coal eyes and buttons, a carrot nose, the knight's blue for a scarf, a sprig of holly.
+    m.set(10, 7, INK).set(12, 7, INK);
+    m.set(13, 9, "#e8822a").set(14, 9, "#e8822a").set(15, 9, "#c4561a");
+    m.set(10, 10, "#3a4258").set(11, 10.6, "#3a4258").set(12, 10, "#3a4258");
+    m.set(11, 15, INK).set(11, 17, INK).set(11, 22, INK);
+    m.rect(7, 12, 9, 1, (x) => BLUE[x < 10 ? 4 : 3]!).rect(7, 13, 9, 1, BLUE[2]!);
+    m.rect(13, 14, 2, 4, (_x, y) => BLUE[y % 2 ? 2 : 3]!).set(13, 18, BLUE[1]!).set(14, 18, BLUE[4]!);
+    m.set(9, 4, "#2f7d48").set(10, 4, BLOOD[3]!).set(11, 4, BLOOD[3]!).set(10, 3, "#2f7d48");
+  }
+  return m;
+}
+
+const PRINCESS_SMALL = [
+  [
+    "..j.j.j...",
+    "..jjjjj...",
+    ".yyyyyy...",
+    ".yyyKKKK..",
+    "yyyKKKeK..",
+    "yyyKKKKK..",
+    "yyy.KKK...",
+    "cyyFFFFF..",
+    "ccyPPPPPPM",
+    "ccyPPPPP..",
+    "cccPPPPP..",
+    "ccQPPPPPP.",
+    "cQQPPPPPP.",
+    "cQPPPPPPPP",
+    "QQPPPPPPPP",
+    "FFFFFFFFFF",
+  ],
+  [
+    "..........",
+    "..j.j.j...",
+    "..jjjjj...",
+    ".yyyyyy...",
+    ".yyyKKKK..",
+    "yyyKKKeK..",
+    "yyyKKKKK..",
+    "yyy.KKK...",
+    "cyyFFFFF..",
+    "ccyPPPPP..",
+    "cccPPPPPP.",
+    "ccQPPPPPPM",
+    "cQQPPPPPP.",
+    "cQPPPPPPPP",
+    "QQPPPPPPPP",
+    "FFFFFFFFFF",
+  ],
+];
+const SNOWMAN_SMALL = [
+  ["...h.....", "..www....", ".wewew...", ".wwwoo...", "..www....", ".bbbbb...", "wwwdwww..", ".wwdww...", "wwwwwww..", "wwwwwwww.", "wwwwwwww.", ".wwwwww.."],
+  [".........", ".........", ".........", ".........", ".........", ".........", ".........", ".........", "..www....", ".wwwwww..", "wwwwwwww.", ".wwwwww.."],
+  [".........", ".........", ".........", ".........", ".........", "..www....", ".wwwww...", ".wwwww...", "wwwwwww..", "wwwwwwww.", "wwwwwwww.", ".wwwwww.."],
+];
+
+/** The two of them small, for the corner (the Settings picker, the phone). */
+function snowDaySmall(part: DayPart): { girl: Pix[]; man: Pix[] } {
+  const key = { j: GOLD[4]!, y: PHAIR[2]!, K: PSKIN[1]!, e: "#2a1830", F: ERMINE[2]!, P: GOWN[3]!, Q: GOWN[2]!, c: CLOAK[2]!, M: MITTEN[2]! };
+  const girl = PRINCESS_SMALL.map((g, i) => {
+    const px = grid(g, key);
+    if (part !== "morning") px.set(6, 5 + i, "#9fd0ff");
+    return px.outline(INK);
+  });
+  const man = SNOWMAN_SMALL.map((g) => grid(g, { w: SNOWS[3]!, e: INK, o: "#e8822a", b: BLUE[3]!, d: "#3a4258", h: BLOOD[3]! }).outline("#3a4258"));
+  return { girl, man };
+}
+
+/** Snow settled on the knight: the top of his helm, his shoulders, his arms. */
+function snowOn(px: Pix, belowY: number) {
+  for (let x = 0; x < px.w; x++)
+    for (let y = 0; y < belowY; y++) {
+      const col = px.get(x, y);
+      if (!col) continue;
+      if (col !== INK) px.set(x, y, SNOWS[4]!);
+      else if (px.get(x, y + 1) && px.get(x, y + 1) !== INK) px.set(x, y + 1, SNOWS[3]!);
+      break;
+    }
+  return px;
+}
+
+/** A picture and its mirror image, taking turns: somebody looking one way, then the other. */
+function lookAround(c: Ctx, body: Pix, blood: Pix, ox: number, oy: number, period: number): string {
+  const flip = (px: Pix) => new Pix(px.w, px.h).stamp(px, 0, 0, true);
+  const sides = [
+    { body, blood },
+    { body: flip(body), blood: flip(blood) },
+  ];
+  if (!c.animated) return out(c, body, ox, oy) + glow(c, blood, ox, oy);
+  return sides.map((v, i) => `<g${c.p.move("px-f2", undefined, (i * period) / 2, period)}>${out(c, v.body, ox, oy)}${glow(c, v.blood, ox, oy)}</g>`).join("");
+}
+
+/** Footprints in the snow, two by two, from her door out across the grass. */
+function footprints(px: Pix, from: number, to: number, top: (x: number) => number) {
+  for (let x = from, i = 0; x < to; x += 5, i++) {
+    const y = Math.round(top(x));
+    px.set(x, y + (i % 2), "#9aa8c0").set(x + 1, y + (i % 2), "#aeb9cd");
+  }
 }
 
 // ---- the dragon ------------------------------------------------------------------------------
@@ -2134,7 +2418,12 @@ export function medievalCorner(p: Paint): string {
   flowers(c, px, ground, 4, x0 - 6, 7, 3);
   flowers(c, px, ground, x0 + tw + 3, W - 2, 6, 4);
   const embers = new Pix(W, H);
-  shrubs.forEach((b, i) => bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, part === "midnight" ? "burnt" : part === "night" && i < 2 ? "burning" : "leaf", embers));
+  // On a snow day she builds her snowman at the tower's foot, where the middle bush grows.
+  const snowy = snowDay(c);
+  shrubs.forEach((b, i) => {
+    if (!(snowy && i === 1)) bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, part === "midnight" ? "burnt" : part === "night" && i < 2 ? "burning" : "leaf", embers);
+  });
+  if (snowy) footprints(px, 74, x0 + 4, ground);
   festive(c, px, 74, ground(74) + 1);
   const t = tower(c, px, x0, tw, top, base);
   lightUp(c, px);
@@ -2142,7 +2431,11 @@ export function medievalCorner(p: Paint): string {
   let s = hills.svg(0, 0, c.u) + px.svg(0, 0, c.u) + glow(c, embers);
   // Who is (or isn't) at the window.
   const { win } = t;
-  if (awake(part)) {
+  if (snowy) {
+    const small = snowDaySmall(part);
+    s += frames(c, [small.man[0]!, small.man[1]!, small.man[2]!], 66, ground(70) - 11, 9);
+    s += `<g${p.actor("princess", [57 * c.u, (ground(56) - 8) * c.u])}>${frames(c, small.girl, 52, ground(56) - 15, 1.6)}</g>`;
+  } else if (awake(part)) {
     const girl = grid(PRINCESS, { j: GOLD[4]!, i: GOLD[3]!, Y: "#f2cf62", y: "#d49a34", z: "#9a5e1e", K: "#efb894", k: "#cf8a68", e: "#2a1830", m: "#c04a62", P: "#e584b0", Q: "#bd4f8c", R: "#8a2f6c", S: "#561e4c" });
     if (part !== "morning") girl.set(8, 5, "#9fd0ff");
     if (part === "golden") girl.set(8, 6, "#9fd0ff");
@@ -2205,12 +2498,14 @@ export function medievalRail(p: Paint, height: number): string {
   else bush(c, px, 18, gy + 1, 14, 8);
   oak(c, px, tx, gy);
   // Mushrooms among the roots.
+  // (On a snow day the snowman stands where the first two grow.)
+  const snowy = snowDay(c);
   for (const [x, dy] of [
     [tx - 21, 0],
     [tx - 17, 1],
     [tx + 19, 0],
   ] as const)
-    px.stamp(mushroom(), x - 2, ground(x) - 4 + dy);
+    if (!snowy || x > tx) px.stamp(mushroom(), x - 2, ground(x) - 4 + dy);
   // His shield against the oak: whole in the morning, dented by afternoon, split at golden hour.
   if (awake(part)) px.stamp(shield(part === "morning" ? "fine" : part === "afternoon" ? "dented" : "cracked"), tx + 14, gy - 15);
   // Arrows from golden hour on: in the ground, and one in the shield.
@@ -2271,13 +2566,17 @@ export function medievalRail(p: Paint, height: number): string {
         }
       s += `<g${p.actor("dragon", [(dx + 60) * c.u, (dy + 38) * c.u])}>${body}</g>`;
     }
-    const kn = knightStanding(part === "morning" ? "fine" : part === "afternoon" ? "wounded" : "battered");
-    const who = out(c, kn.body, kx, ky) + frames(c, kn.hands, kx, ky, 1.2) + glow(c, kn.blood, kx, ky);
+    // Wounded or not, as the hour has him: on a snow day he only puts the harp down and stands guard.
+    const kn = knightStanding(part === "morning" ? "fine" : part === "afternoon" ? "wounded" : "battered", snowy ? "guard" : "harp");
+    const who = snowy
+      ? lookAround(c, snowOn(kn.body, 30), kn.blood, kx, ky, 5.6)
+      : out(c, kn.body, kx, ky) + frames(c, kn.hands, kx, ky, 1.2) + glow(c, kn.blood, kx, ky);
     s += `<g${p.actor("knight", [(kx + 20) * c.u, (ky + 26) * c.u])}>${who}</g>`;
-    s += song(c, kx + 8, ky + 18);
+    if (!snowy) s += song(c, kx + 8, ky + 18);
     if (part !== "golden") {
       const d = part === "morning" ? dragonBaby() : dragonYoung();
-      const dx = part === "morning" ? 78 : 76;
+      // On a snow day the snowman takes its spot, and the dragon keeps by the knight's back.
+      const dx = snowy ? (part === "morning" ? 6 : 0) : part === "morning" ? 78 : 76;
       s += `<g${p.actor("dragon", [(dx + d.w / 2) * c.u, (gy - d.h / 2) * c.u])}>${out(c, d, dx, gy - d.h + 1)}</g>`;
     }
     if (part !== "morning") {
@@ -2286,6 +2585,12 @@ export function medievalRail(p: Paint, height: number): string {
       drops.set(2, 0, BLOOD[2]!).set(6, 1, BLOOD[1]!).set(9, 0, BLOOD[2]!);
       if (part === "golden") drops.set(4, 1, BLOOD[2]!).set(12, 1, BLOOD[1]!).set(0, 1, BLOOD[1]!).set(7, 0, BLOOD[3]!);
       s += glow(c, drops, kx + 9, gy);
+    }
+    if (snowy) {
+      // She packs the snow and pats it into shape while the snowman goes up a ball at a time.
+      // The finished one comes first, so it's the one that shows when the art is still.
+      s += frames(c, [snowman(3), snowman(0), snowman(1), snowman(2)], 89, gy - 29, 16);
+      s += `<g${p.actor("princess", [84 * c.u, (gy - 30) * c.u])}>${frames(c, [princessOut("high", part), princessOut("low", part)], 72, gy - 45, 1.6)}</g>`;
     }
   } else if (late) {
     const fallen = knightFallen();
@@ -2662,6 +2967,8 @@ export function medievalPanel(p: Paint, height: number): string {
   // The meadow at its foot, flowers, a stone or two, the bushes.
   meadow(c, px, ground);
   flowers(c, px, ground, 4, W - 3, 6, 19);
+  // She's gone down to build her snowman: her footprints lead away from the door.
+  if (snowDay(c)) footprints(px, door.x + door.w - 6, W, ground);
   const embers = new Pix(W, PH);
   shrubs.forEach((b, i) => bush(c, px, b.x, ground(b.x) + 1, b.w, b.h, late ? "burnt" : burning.includes(i) ? "burning" : "leaf", embers));
   festive(c, px, 62, ground(62) + 1);
@@ -2693,8 +3000,8 @@ export function medievalPanel(p: Paint, height: number): string {
   s += px.svg(0, 0, c.u) + glow(c, embers);
   if (late) s += mouldLayer(c, W, PH, win, sill);
 
-  // Who is (or isn't) at the window.
-  if (awake(part)) {
+  // Who is (or isn't) at the window (on a snow day she's out under the oak).
+  if (awake(part) && !snowDay(c)) {
     const girl = grid(PRINCESS, { j: GOLD[4]!, i: GOLD[3]!, Y: "#f2cf62", y: "#d49a34", z: "#9a5e1e", K: "#efb894", k: "#cf8a68", e: "#2a1830", m: "#c04a62", P: "#e584b0", Q: "#bd4f8c", R: "#8a2f6c", S: "#561e4c" });
     if (part !== "morning") girl.set(8, 5, "#9fd0ff");
     if (part === "golden") girl.set(8, 6, "#9fd0ff");

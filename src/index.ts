@@ -6,3 +6,4 @@ export * from "./records";
 export * from "./text";
 export * from "./sync";
 export * from "./account";
+export * from "./legal";
