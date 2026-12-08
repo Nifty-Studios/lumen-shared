@@ -174,37 +174,42 @@ export class Pix {
 
   /** The SVG: one path per color, `u` drawing units per pixel, top-left at (x, y). */
   svg(x: number, y: number, u: number, attrs = ""): string {
-    // Runs of one color along each row, merged downward while the next row repeats them.
-    const runs = new Map<string, { x0: number; x1: number; y0: number; y1: number; c: string }>();
-    const done: { x0: number; x1: number; y0: number; y1: number; c: string }[] = [];
-    for (let row = 0; row < this.h; row++) {
-      const seen = new Set<string>();
+    // Runs of one color along each row, merged downward while the next row repeats them (same
+    // columns, same color). The runs still open are kept by the column they start at: a row has at
+    // most one run starting at each column, so no keys are built (big drawings have many runs).
+    type Run = { x0: number; x1: number; y0: number; y1: number; c: string };
+    const { w, h, cells } = this;
+    const done: Run[] = [];
+    const at: (Run | undefined)[] = new Array(w);
+    let open: Run[] = [];
+    for (let row = 0; row < h; row++) {
+      const next: Run[] = [];
+      const base = row * w;
       let col = 0;
-      while (col < this.w) {
-        const c = this.cells[row * this.w + col];
+      while (col < w) {
+        const c = cells[base + col];
         if (!c) {
           col++;
           continue;
         }
         let end = col + 1;
-        while (end < this.w && this.cells[row * this.w + end] === c) end++;
-        const key = `${col}:${end}:${c}`;
-        const open = runs.get(key);
-        if (open && open.y1 === row) open.y1 = row + 1;
-        else {
-          if (open) done.push(open);
-          runs.set(key, { x0: col, x1: end, y0: row, y1: row + 1, c });
-        }
-        seen.add(key);
+        while (end < w && cells[base + end] === c) end++;
+        const above = at[col];
+        if (above && above.x1 === end && above.c === c) {
+          above.y1 = row + 1;
+          next.push(above);
+        } else next.push({ x0: col, x1: end, y0: row, y1: row + 1, c });
         col = end;
       }
-      for (const [key, run] of runs)
-        if (!seen.has(key)) {
-          done.push(run);
-          runs.delete(key);
-        }
+      // The runs that didn't go on into this row are finished.
+      for (const r of open) {
+        if (r.y1 === row) done.push(r);
+        at[r.x0] = undefined;
+      }
+      for (const r of next) at[r.x0] = r;
+      open = next;
     }
-    done.push(...runs.values());
+    done.push(...open);
     const byColor = new Map<string, string[]>();
     for (const r of done) {
       const list = byColor.get(r.c) ?? [];

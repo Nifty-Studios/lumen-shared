@@ -1,16 +1,19 @@
 // The Cyberpunk theme: a city of glass and neon, told in pixel art over the course of the day.
 //
-// The sidebar is the tower: a slim spire with a ring of light round its crown stands beside the
-// clock; below it the tower widens into a shaft of plain dark glass behind the page list (life
-// only at its edges: lit windows, corner lights, beacons), and its lobby opens onto the street at
-// the foot. Behind the glass the city stands in three planes of haze, traffic streaming in the
-// sky lanes. Up the right of the page a noodle stall keeps a small cast: the cook, a courier on
-// a hover-bike, a robot cat and a delivery drone.
+// The sidebar is a brick building covered in graffiti (vector spray paint, graffiti.ts): a water
+// tower on its roof, a neon sign beside the clock that switches the city's lights, plain brick
+// behind the page list, and at the street a shop's shutter with a throw-up across it, a side door
+// and a lamp. The page itself looks out over the city: towers in three planes of haze, sky lanes,
+// and the tower with a ring of light round its crown standing over a noodle stall. Behind the
+// glass the skyline goes on. Up the right of the page the stall keeps a small cast: the cook, a
+// courier with a hover-bike, a robot cat and a delivery drone; when she's eating, a thief is
+// never far off (the chase pictures at the end of this file).
 //
 // Morning: shutters going up, the first drones, the cat stretching. Afternoon: the lunch rush,
 // the courier eating at the counter. Golden hour: the glass turns orange and the signs flicker
 // on. Night: every sign lit, the ring blazing, the stall full of lanterns. The small hours: most
-// windows dark, a sign stuttering, the stall shut with one lantern left, the cat asleep.
+// windows dark, the far towers grey, a sign stuttering, the stall shut with one lantern left,
+// the cat asleep.
 //
 // Built on the Medieval theme's pixel engine (pixel.ts); read shared/docs/medieval-theme.md for
 // how pixel art is made, lit and moved, and docs/themes.md for the slots. Signs, screens and lit
@@ -18,7 +21,8 @@
 // golden hour on the signs throw their colour onto the glass and the street around them (`spill`).
 
 import { hex, mix, toHex, type Rgb } from "../ambient/color";
-import { dayPart, pattern, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
+import { stencilCat, tag, throwUp } from "./graffiti";
+import { dayPart, lin, n, pattern, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
 import { grid, hash, Pix, ramp, shade, threshold, turnAt } from "./pixel";
 
 /** Drawing units per pixel. */
@@ -31,7 +35,6 @@ const GLASS = ["#05070f", "#0a0f1d", "#10182c", "#17223c", "#1f2e4e", "#2a3d62",
 const STEEL = ["#0b0d13", "#151821", "#20242f", "#2d3240", "#3d4454", "#525b6e", "#6e788c", "#949eb2", "#c4ccda"];
 const CONCRETE = ["#100f14", "#19171e", "#24212a", "#302c37", "#3e3a46", "#4f4a58", "#645e6e", "#7c7686"];
 const ASPHALT = ["#09090e", "#101017", "#17171f", "#202029", "#2a2a35"];
-const LEAF = ["#0c1e14", "#143224", "#1e4a32", "#2c6644", "#3e845a"];
 // Light: lit windows, lamps, and the neon (each 0 = the halo's edge .. 5 = the tube's white core).
 const WARM = ["#5a3414", "#9a5c22", "#d8913a", "#f6bd5e", "#ffdc96", "#fff2d0"];
 const COOL = ["#123048", "#1e5476", "#3a86b4", "#74bde6", "#b6e4ff", "#e8f8ff"];
@@ -167,8 +170,9 @@ function spill(c: Ctx, px: Pix, ox: number, oy: number) {
 }
 
 /**
- * Pictures of one thing that take turns, in the order listed: `period` seconds for the round.
- * Two, three or four pictures; when the art is still, only the first shows.
+ * Pictures of one thing that take turns, in the order listed: `period` seconds for the round,
+ * which should split into hundredths per picture so the turns meet exactly. Two, three or four
+ * pictures; when the art is still, only the first shows.
  */
 function frames(c: Ctx, pics: Pix[], ox: number, oy: number, period: number, delay = 0, light: boolean | "lamp" = true): string {
   const write = (px: Pix) => (light === "lamp" ? lamplit(c, px, ox, oy) : light ? out(c, px, ox, oy) : glow(c, px, ox, oy));
@@ -253,10 +257,11 @@ function lettering(indices: readonly number[], vertical = false): Pix {
 /** A bowl of noodles with chopsticks, as a neon shape (the stall's sign). */
 const BOWL = grid(["......#.#", ".....#.#.", "....#.#..", "#########", ".#######.", "..#####..", "...###..."], { "#": "#fff" });
 
-// ---- the tower (the sidebar) -----------------------------------------------------------------
+// ---- the tower with the ring (it stands in the view through the page) -----------------------
 
 /** The ring round the crown: its far arc (behind the spire) or its near arc, lit or as chrome. */
-function ring(c: Ctx, cx: number, cy: number, side: "back" | "front", R: readonly [number, number] = [27, 7.5], r: readonly [number, number] = [21, 4.2]): string {
+/** `switchable`: a tap on it puts the city's lights out (not in the view, where it sits under the words). */
+function ring(c: Ctx, cx: number, cy: number, side: "back" | "front", R: readonly [number, number] = [27, 7.5], r: readonly [number, number] = [21, 4.2], switchable = true): string {
   const inside = (x: number, y: number, rx: number, ry: number) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
   const band = new Pix(2 * R[0] + 2, 2 * Math.ceil(R[1]) + 2);
   const ox = Math.floor(cx - R[0]) - 1;
@@ -276,7 +281,8 @@ function ring(c: Ctx, cx: number, cy: number, side: "back" | "front", R: readonl
     }
   // Chrome by day; from golden hour a neon tube runs inside it (and the chrome shows when the lights are put out).
   const chrome = out(c, new Pix(band.w, band.h).stamp(band, 0, 0), ox, oy);
-  if (!on) return `<g${c.p.poke("light")}>${chrome}</g>`;
+  const poke = switchable ? c.p.poke("light") : "";
+  if (!on) return `<g${poke}>${chrome}</g>`;
   const tube = new Pix(band.w, band.h);
   for (let y = 0; y < band.h; y++)
     for (let x = 0; x < band.w; x++) {
@@ -298,160 +304,428 @@ function ring(c: Ctx, cx: number, cy: number, side: "back" | "front", R: readonl
     });
     s += frames(c, runs, ox, oy, c.part === "midnight" ? 3.2 : 1.6, 0, false);
   }
-  // The ring is the city's light switch: a tap puts the signs out, and on again.
-  return `<g${c.p.poke("light")}>${chrome}<g${c.p.light}>${s}</g></g>`;
+  return `<g${poke}>${chrome}<g${c.p.light}>${s}</g></g>`;
 }
 
+// ---- the brick building (the sidebar) -------------------------------------------------------
+
+/** Spray paint as the hour lights it; `lamp` (0..1) is how much the door's lamp lights it after dark. */
+function sprayed(c: Ctx, lamp = 0): (col: string) => string {
+  return (col) => {
+    const graded = c.grade(col);
+    if (!lamp || !dark(c.part)) return graded;
+    const k = c.part === "midnight" ? 0.64 : 0.8;
+    const [r, g, b] = hex(col);
+    return toHex(mix(hex(graded), [r * k + 10, g * k * 0.86 + 6, b * k * 0.7 + 6], lamp));
+  };
+}
+
+/** The pixels round the edge of a filled shape: a neon tube bent along it. */
+function edgeOf(shape: Pix): Pix {
+  const e = new Pix(shape.w, shape.h);
+  for (let y = 0; y < shape.h; y++)
+    for (let x = 0; x < shape.w; x++)
+      if (shape.get(x, y) && (!shape.get(x - 1, y) || !shape.get(x + 1, y) || !shape.get(x, y - 1) || !shape.get(x, y + 1))) e.set(x, y, "#fff");
+  return e;
+}
+
+/**
+ * The sidebar: the blank brick side of an old building, sprayed at street level. On its roof a
+ * water tower and an aerial against the sky; beside the clock a neon bolt in a ring on a board (the
+ * city's light switch); behind the page list plain dark brick; down on the street a shop's
+ * shutter under a throw-up, tags above it, a side door with a caged lamp and a stencil, rubbish bags.
+ */
 export function cyberpunkPanel(p: Paint, height: number): string {
   const c = ctx(p, 211);
-  const { part } = c;
-  const W = SCENE_PANEL_WIDTH / c.u;
-  const H = Math.ceil(height / c.u);
+  const { part, u } = c;
+  const W = SCENE_PANEL_WIDTH / u;
+  const H = Math.ceil(height / u);
   const gy = H - 6; // the sidewalk
-  const podium = gy - 40; // the lobby's top
-  const sx = 110; // the crown's middle (beside the clock)
-  const ringY = 41;
-  const shoulder = 74; // where the neck meets the setback
-  const setX = 84;
-  const body = 86; // where the shaft fills the sidebar: below the clock and the date
-  const front = podium + 10;
+  const roof = 34; // the parapet (the greeting and the clock sit just under it)
   const on = signsOn(part);
-  const night = dark(part);
   const late = part === "midnight";
+  const sign = { x: 102, y: 41 }; // the neon's board, 28 x 28, beside the clock
+  const door = 92; // the side door, 18 wide
+  const shut = { x0: 4, x1: 84, top: gy - 36 }; // the shop's shutter
+  const lamp = { x: door + 9, y: gy - 40 };
+  const wx = 24; // the water tower's middle
 
-  // The signs' light first, so the glass and the street take it.
-  addLight(c, sx, ringY + 3, 34, CYAN[3]!, part === "golden" ? 0.22 : 0.36);
-  addLight(c, 68, podium + 4, 34, PINK[3]!, 0.32);
-  addLight(c, 68, gy - 8, 40, WARM[3]!, late ? 0.16 : 0.28);
-  addLight(c, 104, gy - 12, 20, COOL[4]!, 0.4);
+  addLight(c, sign.x + 14, sign.y + 14, 30, PINK[3]!, part === "golden" ? 0.2 : 0.34);
+  addLight(c, lamp.x, lamp.y + 3, 40, WARM[3]!, late ? 0.18 : 0.3);
 
-  let s = ring(c, sx, ringY, "back");
   const t = new Pix(W, H);
-  // The antenna with its crossbars, and the dome.
-  t.rect(sx - 1, 2, 2, 15, (x) => STEEL[x < sx ? 6 : 3]!);
-  t.rect(sx - 4, 7, 8, 1, STEEL[4]!).rect(sx - 3, 11, 6, 1, STEEL[4]!);
-  t.shape(sx - 12, 17, sx + 12, 27, (x, y) => ((x + 0.5 - sx) / 12) ** 2 + ((y + 0.5 - 27) / 10) ** 2 <= 1, shade(STEEL, sx - 12, 17, 24, 10, 0.6, 0.1));
-  // The drum the ring turns round: glass in bands of floors, steel at its top and bottom.
-  for (let y = 27; y < 46; y++)
-    for (let x = sx - 13; x <= sx + 13; x++) {
-      const edge = x === sx - 13 || x === sx + 13;
-      const trim = y === 27 || y === 45 || (y - 27) % 6 === 5;
-      t.set(x, y, trim ? STEEL[x < sx ? 6 : 4]! : edge ? STEEL[x < sx ? 5 : 2]! : ramp(GLASS, 0.7 - (x - sx + 13) / 34 - (y - 27) / 90, x, y));
-    }
-  // Under the drum the tower draws in to its neck, then steps out at the shoulders.
+  // On the roof, against the sky: the water tower on its legs, a vent, an aerial.
+  for (const x of [wx - 9, wx - 3, wx + 3, wx + 8]) t.rect(x, roof - 10, 1, 10, STEEL[x < wx ? 5 : 3]!);
+  t.line(wx - 9, roof - 9, wx + 8, roof - 2, 0.8, STEEL[3]!).line(wx + 8, roof - 9, wx - 9, roof - 2, 0.8, STEEL[2]!);
+  t.rect(wx - 11, roof - 25, 22, 15, (x, y) => ((x - wx + 11) % 3 === 2 ? WOOD[1]! : ramp(WOOD, 0.78 - (x - wx + 11) / 28 - (y - roof + 25) / 60, x, y)));
+  for (const y of [roof - 22, roof - 17, roof - 12]) t.rect(wx - 11, y, 22, 1, (x) => STEEL[x < wx ? 4 : 2]!);
   t.poly(
     [
-      [sx - 13, 46],
-      [sx + 14, 46],
-      [sx + 10, 51],
-      [sx - 9, 51],
+      [wx - 12, roof - 25],
+      [wx + 12, roof - 25],
+      [wx + 1, roof - 32],
+      [wx - 1, roof - 32],
     ],
-    shade(STEEL, sx - 13, 46, 27, 5, 0.5),
+    (x, y) => ramp(STEEL, 0.62 - (x - wx + 12) / 34 - (y - roof + 32) / 40, x, y),
   );
-  for (let y = 51; y < shoulder; y++)
-    for (let x = sx - 9; x <= sx + 9; x++) {
-      const fin = x === sx - 9 || x === sx - 3 || x === sx + 3 || x === sx + 9;
-      if (fin) t.set(x, y, STEEL[x === sx - 9 ? 6 : x === sx + 9 ? 2 : 4]!);
-      else t.set(x, y, ramp(GLASS, 0.6 - (x - sx + 9) / 40 - (y - 51) / 120, x, y));
-    }
-  t.rect(setX, shoulder, W - setX, body - shoulder, (x, y) => ramp(GLASS, 0.5 - (y - shoulder) / 60 - (x - setX) / 300, x, y));
-  t.rect(setX, shoulder, W - setX, 1, STEEL[5]!).rect(setX, shoulder + 1, W - setX, 1, STEEL[2]!);
-  // The shaft: plain dark glass behind the list, with a broad soft reflection running down across
-  // it, a steel column at each edge and a narrow column of windows beside it.
-  for (let y = body; y < podium; y++)
-    for (let x = 0; x < W; x++) {
-      const d = (x - 34) * 0.9 + (y - body) * 0.32 - 36;
-      const refl = Math.max(0, 1 - Math.abs(d) / 38);
-      t.set(x, y, ramp(GLASS, 0.36 + refl * 0.14 - (y - body) / (H * 3.2), x, y));
-    }
-  t.rect(0, body, setX, 1, STEEL[3]!);
-  t.rect(0, body, 2, podium - body, (x) => STEEL[x === 0 ? 6 : 4]!);
-  t.rect(W - 2, shoulder, 2, podium - shoulder, (x) => STEEL[x === W - 1 ? 2 : 3]!);
-  for (let y = body + 2; y < podium - 2; y += 4)
-    for (const x of [3, W - 7]) {
-      t.rect(x, y, 4, 3, (xx, yy) => ramp(GLASS, 0.6 - (yy - y) * 0.06, xx, yy));
-      t.rect(x - 1, y - 1, 6, 1, STEEL[2]!);
-    }
-  // The podium: a cornice, a band for the sign, the lobby's glass front, pillars at the ends.
-  t.rect(0, podium, W, 1, CONCRETE[6]!).rect(0, podium + 1, W, 2, CONCRETE[4]!);
-  t.rect(0, podium + 3, W, 7, CONCRETE[2]!);
-  t.rect(0, front, W, gy - front, (x, y) => ramp(GLASS, 0.3 + (gy - y) / 120, x, y));
-  for (let x = 10; x < W - 6; x += 14) t.rect(x, front, 1, gy - front, STEEL[4]!);
-  t.rect(0, front, 7, gy - front, (x) => CONCRETE[x < 2 ? 5 : 3]!).rect(W - 7, front, 7, gy - front, (x) => CONCRETE[x > W - 3 ? 2 : 3]!);
-  // The doors, under a canopy.
-  t.rect(56, front + 6, 24, gy - front - 6, (x, y) => ramp(GLASS, 0.44 + (gy - y) / 100, x, y));
-  t.rect(56, front + 6, 1, gy - front - 6, STEEL[6]!).rect(67, front + 6, 2, gy - front - 6, STEEL[5]!).rect(79, front + 6, 1, gy - front - 6, STEEL[3]!);
-  t.rect(52, front + 3, 32, 2, (x) => STEEL[x < 60 ? 6 : 4]!).rect(52, front + 5, 32, 1, STEEL[1]!);
+  t.rect(wx, roof - 34, 1, 2, STEEL[6]!);
+  t.rect(52, roof - 6, 7, 6, (x) => CONCRETE[x < 54 ? 5 : 3]!).rect(51, roof - 7, 9, 1, CONCRETE[6]!);
+  t.rect(119, roof - 20, 1, 20, STEEL[5]!).rect(116, roof - 16, 7, 1, STEEL[4]!).rect(117, roof - 11, 5, 1, STEEL[4]!);
+  // The parapet's coping, then the wall: old brick, a shade per brick and the mortar darker. Behind
+  // the list the bricks sink a step, scattered, so the words stay easy to read.
+  t.rect(0, roof, W, 1, CONCRETE[5]!).rect(0, roof + 1, W, 1, CONCRETE[3]!);
+  const plain = (y: number) => Math.min(1, Math.max(0, (y - roof - 26) / 36)) * Math.min(1, Math.max(0, (gy - 62 - y) / 36));
+  t.rect(0, roof + 2, W, gy - roof - 2, (x, y) => {
+    const row = Math.floor((y - roof - 2) / 4);
+    const col = x + (row % 2) * 3;
+    const q = plain(y);
+    if ((y - roof - 2) % 4 === 3 || col % 6 === 5) return BRICK[threshold(x, y) < q ? 0 : 1]!;
+    const h = hash(Math.floor(col / 6) * 7 + 3, row * 13 + 5);
+    const step = h % 10 < 5 ? 2 : h % 10 < 8 ? 3 : h % 10 < 9 ? 1 : 4;
+    const sink = (h >>> 8) % 100 < q * 90 ? (step > 2 ? 2 : 1) : 0;
+    return BRICK[Math.max(1, step - sink)]!;
+  });
+  // The shop's shutter between concrete jambs, its roller housing over it.
+  t.rect(shut.x0 - 3, shut.top - 8, shut.x1 - shut.x0 + 6, gy - shut.top + 8, (x) => CONCRETE[x < shut.x0 - 1 ? 5 : x >= shut.x1 + 1 ? 2 : 3]!);
+  t.rect(shut.x0 - 1, shut.top - 6, shut.x1 - shut.x0 + 2, 6, (x, y) => (y === shut.top - 6 ? STEEL[6]! : ramp(STEEL, 0.6 - (y - shut.top + 6) / 9 - (x - shut.x0) / 300, x, y)));
+  t.rect(shut.x0, shut.top, shut.x1 - shut.x0, gy - shut.top, (_x, y) => [STEEL[2]!, STEEL[4]!, STEEL[3]!][(y - shut.top) % 3]!);
+  t.rect(shut.x0, gy - 3, shut.x1 - shut.x0, 2, STEEL[5]!).rect(shut.x0 + 36, gy - 4, 8, 1, STEEL[6]!);
+  // The side door in its frame, a step, and the lamp's bracket and cage over it.
+  t.rect(door - 2, gy - 33, 22, 33, (x) => CONCRETE[x < door ? 5 : 3]!);
+  t.rect(door, gy - 31, 18, 31, (x, y) => ramp(STEEL, 0.5 - (x - door) / 36 - (y - gy + 31) / 140, x, y));
+  t.rect(door + 2, gy - 29, 14, 12, (x, y) => ramp(STEEL, 0.34 - (x - door) / 60, x, y));
+  t.rect(door + 14, gy - 15, 2, 4, STEEL[7]!);
+  t.rect(door - 3, gy - 1, 24, 1, CONCRETE[6]!);
+  t.rect(lamp.x - 1, lamp.y - 3, 2, 3, STEEL[4]!).rect(lamp.x - 3, lamp.y, 6, 5, (x, y) => ((x + y) % 2 ? STEEL[3]! : STEEL[5]!));
+  // Rubbish bags against the wall.
+  for (const [x, w, h] of [
+    [112, 11, 9],
+    [121, 12, 11],
+    [130, 7, 7],
+  ] as const)
+    t.ellipse(x + w / 2, gy - h / 2, w / 2, h / 2, (xx, yy) => ramp(HAIR, 0.95 - (xx - x) / (w * 1.3) - (yy - gy + h) / (h * 2.4), xx, yy)).rect(x + Math.floor(w / 2) - 1, gy - h - 1, 2, 2, HAIR[2]!);
   // The sidewalk in slabs, the kerb, a strip of road.
   t.rect(0, gy, W, 4, (x, y) => ((x + (y - gy > 1 ? 4 : 0)) % 9 === 0 ? CONCRETE[2]! : ramp(CONCRETE, 0.5 - (y - gy) * 0.06, x, y)));
   t.rect(0, gy + 4, W, 1, CONCRETE[6]!).rect(0, gy + 5, W, H - gy - 5, ASPHALT[2]!);
-  // A vending machine by the door, a planter, two bollards.
-  t.rect(98, gy - 22, 13, 22, (x) => (x < 100 ? RED[3]! : x > 108 ? RED[1]! : RED[2]!));
-  t.rect(100, gy - 20, 7, 12, on ? STEEL[1]! : STEEL[6]!);
-  t.rect(100, gy - 6, 4, 2, INK).rect(108, gy - 18, 1, 3, STEEL[5]!);
-  t.rect(42, gy - 7, 10, 7, (x) => CONCRETE[x < 44 ? 5 : 3]!);
-  t.ellipse(47, gy - 10, 6, 4, shade(LEAF, 41, gy - 14, 12, 8, 0.5));
-  for (const x of [20, 90]) t.rect(x, gy - 5, 2, 5, (xx) => STEEL[xx === x ? 6 : 3]!);
+  festive(c, t, 125, gy);
   if (p.look.snow) t.snow("#e8eef8", 2, 5);
-  s += out(c, t);
+  let s = out(c, t);
 
-  // Light from inside: the lobby from dusk to dawn, the crown's floors and a few windows at the
-  // edges after dark (dim and scattered: bright marks beside the list read as a scrollbar).
-  const glowing = new Pix(W, H);
-  if (on || part === "morning") {
-    const bright = night && !late ? 0.62 : late ? 0.4 : 0.48;
-    for (let y = front + 1; y < gy; y++)
-      for (let x = 7; x < W - 7; x++) {
-        if (x % 14 === 10 || (x >= 56 && x < 80 && y >= front + 3 && y < front + 6)) continue;
-        // Brightest under the ceiling lights, falling off toward the floor.
-        const k = (y - front) / (gy - front);
-        glowing.set(x, y, ramp(WARM, bright - k * 0.28 + (x % 7 === 3 && y < front + 3 ? 0.3 : 0), x, y));
-      }
-    // A desk, a plant and (until the small hours) people, as shadows against the light.
-    glowing.rect(18, gy - 6, 20, 6, WARM[0]!).rect(18, gy - 7, 20, 1, WARM[1]!);
-    glowing.rect(114, gy - 9, 2, 9, WARM[0]!).ellipse(115, gy - 11, 4, 3, WARM[0]!);
-    const people = late ? [26] : [26, 44, 86];
-    for (const x of people) glowing.rect(x, gy - 10, 3, 10, WARM[0]!).rect(x, gy - 12, 3, 2, WARM[0]!).set(x + 1, gy - 13, WARM[0]!);
-  }
+  // Paint: an old tag the city painted over (the grey patch), a throw-up across the shutter signed
+  // with a crowned tag, a stencil and a tag on the door, a tag beside it under the lamp, a tag up on
+  // the water tower. All of the street's paint stays in the bottom 48 pixels, the room the sidebar
+  // leaves at its foot (its last row, Trash, sits just above).
+  const lit = sprayed(c, 1);
+  const near = sprayed(c, 0.55);
+  const high = sprayed(c, 0);
+  const buffY = Math.round(roof + (gy - roof) * 0.56);
+  s += tag(2, 18 * u, (buffY - 5) * u, 2.6, high(VIOLET[4]!), { opacity: 0.32, width: 2.2 });
+  const buff = new Pix(W, H);
+  buff.rect(8, buffY, 40, 15, (x, y) => ((y === buffY || y === buffY + 14) && hash(x, y) % 3 === 0 ? null : (x * 3 + y) % 29 === 0 ? CONCRETE[2]! : "#3a2d30"));
+  s += out(c, buff);
+  s += throwUp([0, 3, 1, 4], (shut.x0 + 4) * u, (shut.top + 7) * u, 46, -3, { fill: [lit(PINK[4]!), lit(VIOLET[3]!)], outline: lit("#140c1e"), edge: lit(CYAN[2]!), shine: lit("#ffffff") }, [0.12, 0.4, 0.57, 0.86]).svg;
+  s += tag(0, 64 * u, (shut.top + 19) * u, 1.25, lit("#eef0f6"), { crown: true, tilt: -6, width: 1.3 });
+  s += tag(1, 112 * u, (gy - 33) * u, 1.4, near(AMBER[3]!), { underline: true, tilt: -4, width: 1.4 });
+  s += stencilCat((door + 4) * u, (gy - 28) * u, 20, lit("#eef0f6"), 0.75);
+  s += tag(2, (door + 1) * u, (gy - 13) * u, 1.05, lit(CYAN[3]!), { width: 1.3 });
+  s += tag(1, (wx - 9) * u, (roof - 21) * u, 1.2, high("#f2f2f6"), { width: 1.3 });
+
+  // The lamp over the door, lit from golden hour.
   if (on) {
-    for (let y = body + 2; y < podium - 2; y += 4)
-      for (const x of [3, W - 7]) {
-        const h = hash(x, y) % 100;
-        if (h < (late ? 10 : night ? 26 : 8)) glowing.rect(x, y, 4, 3, h % 4 ? WARM[h % 2 ? 2 : 1]! : COOL[2]!);
-      }
-    // The crown's floors, and its neck.
-    for (const y of [29, 35, 41])
-      for (let x = sx - 12; x <= sx + 12; x++) if (hash(x >> 2, y) % 4) glowing.rect(x, y, 1, 3, (hash(x >> 2, y) % 5 ? COOL : WARM)[night ? 3 : 2]!);
-    for (let y = 53; y < shoulder - 1; y += 4) if (hash(sx, y) % 3) glowing.rect(sx - 8, y, 5, 2, COOL[2]!).rect(sx + 4, y, 5, 2, COOL[2]!);
+    const bulb = new Pix(W, H);
+    const halo = new Pix(W, H);
+    halo.ellipse(lamp.x, lamp.y + 2.5, 7, 6, (x, y) => (threshold(x, y) < 0.45 ? WARM[2]! : null));
+    for (let y = lamp.y + 1; y < lamp.y + 4; y++) for (let x = lamp.x - 2; x < lamp.x + 2; x++) if ((x + y) % 2 === 0) bulb.set(x, y, WARM[5]!);
+    s += `<g${c.p.light}>${glow(c, halo, 0, 0, 'opacity="0.4"')}${glow(c, bulb)}</g>`;
   }
-  if (night) for (let y = body; y < podium; y++) glowing.set(2, y, y % 3 ? CYAN[0]! : CYAN[1]!).set(W - 3, y, y % 3 ? VIOLET[0]! : VIOLET[1]!);
-  if (on) glowing.rect(100, gy - 20, 7, 12, (x, y) => ((x + y) % 3 === 0 ? [PINK, CYAN, AMBER][(y >> 1) % 3]![4]! : COOL[4]!));
-  s += glow(c, glowing);
+  s += bulbs(c, 1, W - 2, roof + 3);
 
-  s += ring(c, sx, ringY, "front");
-  // The sign over the door, and a strip of light under the canopy.
-  s += neon(c, lettering([2, 6, 0, 4]), PINK, 56, podium + 4, { buzz: late });
-  const strip = new Pix(30, 1);
-  strip.rect(0, 0, 30, 1, "#fff");
-  s += neon(c, strip, CYAN, 53, front + 6);
-  // Beacons on the antenna and the shoulders.
-  const red = new Pix(2, 2).rect(0, 0, 2, 2, RED[4]!);
-  s += beacon(c, glow(c, red, sx - 1, 1), 2.4, 0) + beacon(c, glow(c, red, setX, shoulder - 2), 2.4, 1.2) + beacon(c, glow(c, red, 0, body - 2), 2.4, 0.6);
-  // Rain: puddles on the sidewalk, holding the signs' light at night.
+  // The neon beside the clock: a bolt in a ring, on a dark board. It's the city's light switch.
+  const board = new Pix(W, H);
+  board.rect(sign.x, sign.y, 28, 28, (x, y) => (x === sign.x || y === sign.y ? STEEL[3]! : STEEL[1]!));
+  for (const [x, y] of [
+    [2, 2],
+    [25, 2],
+    [2, 25],
+    [25, 25],
+  ] as const)
+    board.set(sign.x + x, sign.y + y, STEEL[5]!);
+  const ringShape = new Pix(28, 28).shape(0, 0, 28, 28, (x, y) => Math.hypot(x - 14, y - 14) >= 10.4 && Math.hypot(x - 14, y - 14) < 11.6, "#fff");
+  const bolt = edgeOf(
+    new Pix(28, 28).poly(
+      [
+        [16.5, 5],
+        [8.5, 15.5],
+        [13.5, 15.5],
+        [11, 23.5],
+        [19.5, 12],
+        [14.5, 12],
+        [17.5, 5],
+      ],
+      "#fff",
+    ),
+  );
+  s += `<g${c.p.poke("light")}>${out(c, board)}${neon(c, ringShape, PINK, sign.x, sign.y)}${neon(c, bolt, CYAN, sign.x, sign.y, { buzz: late })}</g>`;
+
+  // Rain: puddles on the sidewalk, holding the lights after dark.
   if (p.look.rain) {
     const wet = new Pix(W, H);
     for (const [x, w] of [
-      [12, 9],
+      [10, 9],
       [37, 6],
       [70, 12],
-      [114, 8],
+      [112, 8],
     ] as const)
       for (let i = 0; i < w; i++) {
-        const tint = on ? [PINK, CYAN, WARM, COOL][(x + i) % 4]![(i % 3) + 1]! : GLASS[6]!;
+        const tint = on ? [PINK, CYAN, WARM, AMBER][(x + i) % 4]![(i % 3) + 1]! : GLASS[6]!;
         wet.set(x + i, gy + 1, i === 0 || i === w - 1 ? CONCRETE[1]! : tint).set(x + i + 1, gy + 2, i < w - 2 ? (on ? tint : GLASS[5]!) : null);
       }
     s += on ? glow(c, wet, 0, 0, 'opacity="0.8"') : out(c, wet);
   }
+  return s;
+}
+
+// ---- the view through the page ----------------------------------------------------------------
+
+/**
+ * The page is a window on the city: towers as far as the haze lets you see, the nearer blocks lit
+ * floor by floor, sky lanes between them, and the tower with the ring of light standing over the
+ * noodle stall (`rail` is how wide the page's rail is, in units, 0 without one). The sky is left
+ * out: the page's glass, and the sun or the moon through it, shows above the towers. `width` and
+ * `height` are the page's size in units.
+ */
+export function cyberpunkView(p: Paint, width: number, height: number, rail: number): string {
+  const c = ctx(p, 97);
+  const { part, u } = c;
+  const VW = Math.ceil(width / u);
+  const VH = Math.ceil(height / u);
+  const base = VH - 9; // where the towers stand, behind the street along the bottom
+  const on = signsOn(part);
+  const night = dark(part);
+  const late = part === "midnight";
+  const sky = p.look.sky.map(hex);
+  const ink: Rgb = hex("#05050c");
+  // The haze over the city for the hour: rose at dawn, blue grey by day, orange at golden hour,
+  // the city's own violet glow at night. The towers take its colour, more the further off they are.
+  const [hazeColor, hazeShare, hazeAlpha] = (
+    {
+      morning: ["#c48aa0", 0.62, 0.5],
+      afternoon: ["#8e9cb8", 0.7, 0.5],
+      golden: ["#d8744a", 0.5, 0.55],
+      night: ["#6a2a78", 0.18, 0.42],
+      midnight: ["#3a3050", 0.1, 0.3],
+    } as const
+  )[part];
+  const hazeRgb = mix(sky[2]!, hex(hazeColor), hazeShare);
+  const tone = (k: number) => toHex(mix(hazeRgb, ink, k));
+  const r = rng(9090);
+  const share = late ? 0.1 : night ? 0.26 : part === "golden" ? 0.12 : part === "morning" ? 0.04 : 0;
+  // The tower stands over the stall (the middle of the rail's stall), or toward the right without a rail.
+  const tx = Math.max(40, rail ? Math.round((width - 12 - rail * 0.53) / u) : Math.round(VW * 0.8));
+  const top = Math.max(10, Math.round(VH * 0.07)); // the tip of its aerial
+  const px = new Pix(VW, VH);
+  const lit = new Pix(VW, VH);
+  // The glow on the horizon, behind everything.
+  let s = `<rect x="0" y="0" width="${n(VW * u)}" height="${n(base * u)}" fill="${lin(0, 0, 0, base * u, [
+    [0, hazeColor, 0],
+    [0.45, hazeColor, hazeAlpha * 0.35],
+    [1, hazeColor, hazeAlpha],
+  ])}"/>`;
+
+  /** One plane of towers between `lo` and `hi` (fractions of the height) from x0 on. */
+  const plane = (lo: number, hi: number, wMin: number, wMax: number, k: number, windows: (x: number, w: number, top: number, body: string) => void) => {
+    const body = tone(k);
+    const edge = tone(k - 0.07);
+    for (let x = -3; x < VW; ) {
+      const w = wMin + Math.floor(r() * (wMax - wMin));
+      const t0 = Math.round(VH * (lo + r() * (hi - lo)));
+      px.rect(x, t0, w, base - t0, body).rect(x, t0, 1, base - t0, edge);
+      // Tops: setbacks, a spire, a slant, a crown of fins, or flat with tanks and aerials.
+      const kind = r();
+      if (kind < 0.2 && w > 9) px.rect(x + 2, t0 - 6, w - 4, 6, body).rect(x + 2, t0 - 6, 1, 6, edge).rect(x + 4, t0 - 10, w - 8, 4, body);
+      else if (kind < 0.34) px.rect(x + (w >> 1), t0 - 16, 1, 16, body).rect(x + (w >> 1) - 1, t0 - 5, 3, 5, body);
+      else if (kind < 0.46 && w > 10)
+        px.poly(
+          [
+            [x, t0 + 1],
+            [x + w, t0 + 1],
+            [x + w, t0 - 8],
+          ],
+          body,
+        );
+      else if (kind < 0.56 && w > 12) for (let f = x + 2; f < x + w - 1; f += 3) px.rect(f, t0 - 5, 1, 5, body);
+      else if (kind < 0.7) px.rect(x + 2, t0 - 4, 5, 4, body).rect(x + w - 4, t0 - 9, 1, 9, body);
+      windows(x, w, t0, body);
+      x += w + (r() < 0.3 ? 1 + Math.floor(r() * 3) : 0);
+    }
+  };
+  const glassOf = (k: number) => toHex(mix(mix(sky[1]!, hex(hazeColor), hazeShare), ink, k));
+  // Far off: thin towers, a faint stripe of glass down each, a few lights.
+  plane(0.22, 0.5, 6, 15, 0.42, (x0, w, t0) => {
+    const g = glassOf(0.38);
+    for (let x = x0 + 2; x < x0 + w - 1; x += 3) px.rect(x, t0 + 2, 1, base - t0 - 2, g);
+    if (share) for (let y = t0 + 3; y < base; y += 4) for (let x = x0 + 2; x < x0 + w - 1; x += 3) if ((hash(x * 7, y * 3) % 1000) / 1000 < share * 0.8) lit.set(x, y, late ? WARM[1]! : WARM[2]!);
+  });
+  s += greyAt(late, px).svg(0, 0, u);
+  // Haze between the planes.
+  const haze = (y0: number, y1: number, k: number, a: number) =>
+    `<rect x="0" y="${n(y0 * u)}" width="${n(VW * u)}" height="${n((y1 - y0) * u)}" fill="${lin(0, y0 * u, 0, y1 * u, [
+      [0, tone(k), 0],
+      [1, tone(k), a],
+    ])}"/>`;
+  s += glow(c, lit, 0, 0, on ? 'opacity="0.8"' : 'opacity="0.6"');
+  s += haze(VH * 0.3, base, 0.36, 0.55);
+  px.cells.fill(null);
+  lit.cells.fill(null);
+  // The middle distance: the skyline's towers, glass in bays, lights floor by floor.
+  plane(0.16, 0.6, 12, 30, 0.62, (x0, w, t0) => {
+    const g = glassOf(0.58);
+    for (let x = x0 + 2; x < x0 + w - 1; x += 4) px.rect(x, t0 + 3, 2, base - t0 - 3, g);
+    if (share) for (let y = t0 + 4; y < base; y += 4) for (let x = x0 + 2; x < x0 + w - 1; x += 4) if ((hash(x * 5, y * 11) % 1000) / 1000 < share * 0.8) lit.rect(x, y, 2, 2, (hash(x, y) % 7 ? (night ? WARM : AMBER) : COOL)[late ? 1 : 2]!);
+  });
+  // Sky bridges between some of them, and screens on their faces.
+  for (let i = 0; i < 4; i++) {
+    const x = Math.round(VW * (0.1 + i * 0.23 + r() * 0.06));
+    const y = Math.round(VH * (0.5 + r() * 0.2));
+    px.rect(x, y, 22, 2, tone(0.62)).rect(x, y + 2, 22, 1, tone(0.72));
+  }
+  if (p.look.snow) px.snow(toHex(mix(sky[2]!, hex("#e8eef8"), 0.5)), 1, 4);
+  s += greyAt(late, px).svg(0, 0, u);
+  s += glow(c, lit, 0, 0, on ? "" : 'opacity="0.7"');
+  s += lane(c, VW, Math.round(VH * 0.36), 31, 1, 11, tone(0.5), 1);
+  s += haze(VH * 0.48, base, 0.5, 0.4);
+
+  // The tower with the ring.
+  s += cityTower(c, tx, top, base, sky[1]!);
+  s += lane(c, VW, top + 58, 41, -1, 9, tone(0.66), 2);
+
+  // Near: big blocks, floor by floor, lit windows, a sign down one of them.
+  px.cells.fill(null);
+  lit.cells.fill(null);
+  const near = tone(0.84);
+  const nearEdge = tone(0.76);
+  for (let x = -6; x < VW; ) {
+    const w = 26 + Math.floor(r() * 34);
+    const t0 = Math.round(VH * (0.66 + r() * 0.2));
+    if (Math.abs(x + w / 2 - tx) < w / 2 + 6 && t0 < VH * 0.78) {
+      x += w;
+      continue;
+    }
+    px.rect(x, t0, w, base - t0, near).rect(x, t0, 1, base - t0, nearEdge).rect(x, t0, w, 1, nearEdge);
+    // Water tanks and aerials on the roof.
+    if (r() < 0.5) px.rect(x + 4, t0 - 6, 8, 5, near).rect(x + 5, t0 - 7, 6, 1, near).rect(x + 5, t0 - 1, 1, 1, near).rect(x + 10, t0 - 1, 1, 1, near);
+    if (r() < 0.5) px.rect(x + w - 6, t0 - 12, 1, 12, near).rect(x + w - 8, t0 - 9, 5, 1, near);
+    const g = tone(0.78);
+    for (let y = t0 + 4; y < base - 1; y += 6)
+      for (let wx2 = x + 3; wx2 < x + w - 3; wx2 += 5) {
+        px.rect(wx2, y, 3, 3, g);
+        const h = hash(wx2 * 3, y * 7) % 1000;
+        if (h / 1000 < share * 0.55) lit.rect(wx2, y, 3, 3, (_x, yy) => (yy === y ? WARM[1]! : WARM[late ? 1 : 2]!));
+      }
+    x += w + 2;
+  }
+  if (p.look.snow) px.snow(toHex(mix(sky[2]!, hex("#e8eef8"), 0.4)), 1, 6);
+  s += greyAt(late, px).svg(0, 0, u);
+  s += glow(c, lit);
+  // A sign down a near block in the page's margin (clear of the words), and beacons on the tallest tops.
+  s += neon(c, lettering([4, 8, 1, 6], true), PINK, 6, Math.round(VH * 0.68), { buzz: late });
+  if (on) {
+    const red = new Pix(VW, VH);
+    for (let x = 0; x < VW; x += 1) if (hash(x, 31) % 47 === 0) red.set(x, Math.round(VH * (0.2 + (hash(x, 5) % 30) / 100)), RED[4]!);
+    s += beacon(c, glow(c, red), 3, 0.4);
+  }
+  s += lane(c, VW, Math.round(VH * 0.62), 37, 1, 6, tone(0.8), 3);
+  return s;
+}
+
+/** The small hours take the colour out of what's drawn (but not the dark). */
+function greyAt(late: boolean, px: Pix): Pix {
+  if (!late) return px;
+  const grey = new Map<string, string>();
+  return px.map((col) => {
+    let o = grey.get(col);
+    if (!o) {
+      const [rr, g, b] = hex(col);
+      const v = 0.299 * rr + 0.587 * g + 0.114 * b;
+      grey.set(col, (o = toHex([v * 0.96, v * 0.97, v * 1.04])));
+    }
+    return o;
+  });
+}
+
+/**
+ * The tower with the ring of light, in the view: an aerial, a dome, the drum the ring turns round,
+ * a neck, its shoulders and the long shaft of glass down to `base`. A little haze (toward
+ * `far`, the sky's middle) sets it back from the street.
+ */
+function cityTower(c: Ctx, sx: number, top: number, base: number, far: Rgb): string {
+  const { part } = c;
+  const on = signsOn(part);
+  const night = dark(part);
+  const late = part === "midnight";
+  const W = sx + 40;
+  const drum = top + 25; // the drum, 19 tall
+  const ringY = drum + 14;
+  const neck = drum + 19;
+  const shoulder = neck + 28;
+  const shaft = shoulder + 10;
+  const hazed = (px: Pix) => {
+    px.map((col) => toHex(mix(hex(c.grade(col)), far, 0.16)));
+    spill(c, px, 0, 0);
+    return px.svg(0, 0, c.u);
+  };
+  addLight(c, sx, ringY + 3, 36, CYAN[3]!, part === "golden" ? 0.22 : 0.36);
+  let s = ring(c, sx, ringY, "back", [31, 8.6], [24, 4.8], false);
+  const t = new Pix(W, base + 1);
+  t.rect(sx - 1, top, 2, 15, (x) => STEEL[x < sx ? 6 : 3]!);
+  t.rect(sx - 4, top + 5, 8, 1, STEEL[4]!).rect(sx - 3, top + 9, 6, 1, STEEL[4]!);
+  t.shape(sx - 13, top + 15, sx + 13, drum, (x, y) => ((x + 0.5 - sx) / 13) ** 2 + ((y + 0.5 - drum) / 10) ** 2 <= 1, shade(STEEL, sx - 13, top + 15, 26, 10, 0.6, 0.1));
+  for (let y = drum; y < drum + 19; y++)
+    for (let x = sx - 14; x <= sx + 14; x++) {
+      const edge = x === sx - 14 || x === sx + 14;
+      const trim = y === drum || y === drum + 18 || (y - drum) % 6 === 5;
+      t.set(x, y, trim ? STEEL[x < sx ? 6 : 4]! : edge ? STEEL[x < sx ? 5 : 2]! : ramp(GLASS, 0.7 - (x - sx + 14) / 36 - (y - drum) / 90, x, y));
+    }
+  t.poly(
+    [
+      [sx - 14, neck],
+      [sx + 15, neck],
+      [sx + 10, neck + 5],
+      [sx - 9, neck + 5],
+    ],
+    shade(STEEL, sx - 14, neck, 29, 5, 0.5),
+  );
+  for (let y = neck + 5; y < shoulder; y++)
+    for (let x = sx - 9; x <= sx + 9; x++) {
+      const fin = x === sx - 9 || x === sx - 3 || x === sx + 3 || x === sx + 9;
+      t.set(x, y, fin ? STEEL[x === sx - 9 ? 6 : x === sx + 9 ? 2 : 4]! : ramp(GLASS, 0.6 - (x - sx + 9) / 40 - (y - neck) / 120, x, y));
+    }
+  // Its shoulders step out, then the shaft runs down, glass between steel columns, with a broad
+  // soft reflection across it.
+  t.rect(sx - 21, shoulder, 43, shaft - shoulder, (x, y) => ramp(GLASS, 0.52 - (y - shoulder) / 50 - (x - sx + 21) / 200, x, y));
+  t.rect(sx - 21, shoulder, 43, 1, STEEL[5]!).rect(sx - 21, shoulder + 1, 43, 1, STEEL[2]!);
+  for (let y = shaft; y < base; y++)
+    for (let x = sx - 19; x <= sx + 19; x++) {
+      const col = (x - sx + 19) % 6 === 0;
+      const d = (x - sx + 4) * 1.1 + (y - shaft) * 0.3 - 30;
+      const refl = Math.max(0, 1 - Math.abs(d) / 26);
+      t.set(x, y, col ? STEEL[x < sx ? 4 : 2]! : ramp(GLASS, 0.4 + refl * 0.14 - (x - sx) / 160 - (y - shaft) / (base * 4), x, y));
+    }
+  t.rect(sx - 20, shaft, 1, base - shaft, STEEL[6]!).rect(sx + 20, shaft, 1, base - shaft, STEEL[2]!);
+  s += hazed(t);
+  // Light from inside after dark: the drum's floors, the neck, a scatter of floors down the shaft.
+  if (on) {
+    const g = new Pix(W, base + 1);
+    for (const y of [drum + 2, drum + 8, drum + 14])
+      for (let x = sx - 13; x <= sx + 13; x++) if (hash(x >> 2, y) % 4) g.rect(x, y, 1, 3, (hash(x >> 2, y) % 5 ? COOL : WARM)[night ? 3 : 2]!);
+    for (let y = neck + 7; y < shoulder - 1; y += 4) if (hash(sx, y) % 3) g.rect(sx - 8, y, 5, 2, COOL[2]!).rect(sx + 4, y, 5, 2, COOL[2]!);
+    for (let y = shaft + 3; y < base - 2; y += 5)
+      for (let x = sx - 17; x <= sx + 13; x += 6) if (hash(x, y) % 100 < (late ? 8 : night ? 24 : 8)) g.rect(x, y, 5, 2, hash(x, y + 1) % 3 ? WARM[night ? 2 : 1]! : COOL[2]!);
+    s += glow(c, g);
+  }
+  s += ring(c, sx, ringY, "front", [31, 8.6], [24, 4.8], false);
+  const red = new Pix(2, 2).rect(0, 0, 2, 2, RED[4]!);
+  s += beacon(c, glow(c, red, sx - 1, top - 1), 2.4, 0) + beacon(c, glow(c, red, sx - 22, shoulder - 2), 2.4, 1.2) + beacon(c, glow(c, red, sx + 20, shoulder - 2), 2.4, 0.6);
   return s;
 }
 
@@ -699,7 +973,7 @@ export function cyberpunkOverhead(p: Paint, width: number): string {
   return s;
 }
 
-// ---- the sidebar's crest: a sky lane over the tower -------------------------------------------
+// ---- the sidebar's crest: sky lanes over the roof ---------------------------------------------
 
 export function cyberpunkCrest(p: Paint): string {
   const c = ctx(p, 41);
@@ -1417,9 +1691,8 @@ export function cyberpunkRail(p: Paint, height: number): string {
   if (late) stall.rect(s0 + 4, awning + 12, s1 - s0 - 8, counter - awning - 12, (x, y) => (y % 3 === 0 ? STEEL[2]! : ramp(STEEL, 0.5 - (y - awning) / 80, x, y)));
   // In the morning it's half up.
   if (part === "morning") stall.rect(s0 + 4, awning + 12, s1 - s0 - 8, 9, (_x, y) => (y % 3 === 0 ? STEEL[2]! : STEEL[4]!));
-  // The courier's order box on the sidewalk by her stool, while she eats.
+  // She eats in the afternoon and at night (her order box on the sidewalk by her stool).
   const eating = part === "afternoon" || part === "night";
-  if (eating) px.rect(60, gy - 9, 10, 9, (x, y) => ramp(TEAL, 0.9 - (y - gy + 9) / 12 - (x - 60) / 30, x, y)).rect(60, gy - 9, 10, 1, TEAL[4]!);
   if (p.look.snow) px.snow("#e8eef8", 2, 9);
   s += out(c, px);
   festive(c, stall, s0 + 10, counter);
@@ -1522,6 +1795,11 @@ export function cyberpunkRail(p: Paint, height: number): string {
         s += drift(c, glow(c, drop, s0 + 6 + i * 15, awning + 13), 0, 20 * c.u, 0.9, i * 0.37, "drip");
       }
   }
+  // Her order box, on the sidewalk by her stool while she eats: drawn last, in front of the counter,
+  // and its own piece, so it can be snatched. The thief slips out of the building's door (marked,
+  // unseen, so the desktop knows where it is).
+  if (eating) s += `<g${c.p.actor("bag", [65 * c.u, gy * c.u])}>${lamplit(c, orderBox(new Pix(W, RH), 60, gy - 9))}</g>`;
+  s += `<rect data-mark="door" x="${(fx + 8) * c.u}" y="${(gy - 26) * c.u}" width="${14 * c.u}" height="${26 * c.u}" fill="none"/>`;
   return s;
 }
 
@@ -1559,3 +1837,239 @@ export function cyberpunkFlyer(p: Paint): string {
   return s;
 }
 
+
+// ---- the bag snatch (the desktop plays it when the courier at the counter is tapped) -----------
+
+const HOOD = ["#0c0b12", "#17151f", "#24212e", "#34303f", "#4a4560"];
+const JEANS = ["#121828", "#1c2640", "#283656", "#3a4c72"];
+
+type Joint = [number, number];
+/** A pose, facing left: how high the body rides and how far it leans, then each knee and foot, each elbow and hand. */
+interface Pose {
+  bob: number;
+  lean: number;
+  near: readonly [Joint, Joint];
+  far: readonly [Joint, Joint];
+  nearArm: readonly [Joint, Joint];
+  farArm: readonly [Joint, Joint];
+}
+
+/** A run in four beats: a foot strikes, the legs pass, the other foot strikes, they pass again. */
+const RUN: Pose[] = [
+  { bob: 0, lean: -1, near: [[8, 35], [5, 42]], far: [[15, 35], [19, 39]], nearArm: [[15, 21], [17, 17]], farArm: [[8, 20], [5, 17]] },
+  { bob: -1, lean: -1, near: [[11, 36], [11, 43]], far: [[14, 33], [18, 36]], nearArm: [[14, 22], [13, 25]], farArm: [[9, 22], [8, 25]] },
+  { bob: 0, lean: -1, near: [[15, 35], [19, 39]], far: [[8, 35], [5, 42]], nearArm: [[8, 20], [5, 17]], farArm: [[15, 21], [17, 17]] },
+  { bob: -1, lean: -1, near: [[14, 33], [18, 36]], far: [[11, 36], [11, 43]], nearArm: [[9, 22], [8, 25]], farArm: [[14, 22], [13, 25]] },
+];
+/** A walk: the same four beats in shorter steps, upright. */
+const WALK: Pose[] = [
+  { bob: 0, lean: 0, near: [[10, 36], [8, 43]], far: [[13, 36], [15, 43]], nearArm: [[14, 22], [15, 27]], farArm: [[10, 22], [8, 27]] },
+  { bob: -1, lean: 0, near: [[11, 36], [11, 43]], far: [[13, 35], [14, 40]], nearArm: [[12, 23], [12, 28]], farArm: [[11, 23], [11, 28]] },
+  { bob: 0, lean: 0, near: [[13, 36], [15, 43]], far: [[10, 36], [8, 43]], nearArm: [[10, 22], [8, 27]], farArm: [[14, 22], [15, 27]] },
+  { bob: -1, lean: 0, near: [[13, 35], [14, 40]], far: [[11, 36], [11, 43]], nearArm: [[11, 23], [11, 28]], farArm: [[12, 23], [12, 28]] },
+];
+/** Standing, feet apart, both hands up over the head. */
+const CHEER: Pose = { bob: 0, lean: 0, near: [[13, 36], [15, 43]], far: [[10, 36], [8, 43]], nearArm: [[15, 9], [15, 1]], farArm: [[7, 9], [8, 1]] };
+
+/** Her order box, 10 x 9 (it sits by her stool while she eats). */
+const orderBox = (px: Pix, x: number, y: number) => px.rect(x, y, 10, 9, (xx, yy) => ramp(TEAL, 0.9 - (yy - y) / 12 - (xx - x) / 30, xx, yy)).rect(x, y, 10, 1, TEAL[4]!).rect(x + 4, y + 3, 2, 3, TEAL[1]!);
+
+/**
+ * Somebody on the move, side on and facing left, 24 wide and `h` tall (feet on the bottom row):
+ * the courier (pink bob, headphones, yellow jacket with its stripe) or the thief (a hood, a red
+ * mask, white trainers). `carry`: her box under his arm, in her arms in front, or over her head.
+ */
+function runner(who: "courier" | "thief", pose: Pose, carry: "none" | "under" | "front" | "over" = "none", h = 46): Pix {
+  const g = new Pix(24, h);
+  const oy = h - 46;
+  const { bob, lean } = pose;
+  const at = (j: Joint, upper: boolean): Joint => [j[0] + (upper ? lean : 0), j[1] + oy + (upper ? bob : 0)];
+  const hip: Joint = [12, 29 + bob + oy];
+  const sh: Joint = [11 + lean, 16 + bob + oy];
+  const courier = who === "courier";
+  const top = courier ? JACKET : HOOD;
+  const legs = courier ? NAVY : JEANS;
+  const arms: Pose = carry === "under" ? { ...pose, nearArm: [[14, 22], [10, 26]] } : carry === "front" ? { ...pose, nearArm: [[8, 23], [5, 26]], farArm: [[8, 21], [3, 22]] } : pose;
+  const arm = (a: readonly [Joint, Joint], near: boolean) => {
+    const e = at(a[0], true);
+    const hand = at(a[1], true);
+    g.taper([sh, e, hand], 3, 2.6, top[near ? 3 : 1]!);
+    g.ellipse(hand[0], hand[1], 1.3, 1.3, SKIN[near ? 3 : 1]!);
+  };
+  const leg = (l: readonly [Joint, Joint], near: boolean) => {
+    const knee = at(l[0], false);
+    const foot = at(l[1], false);
+    g.taper([hip, knee, foot], 4, 3, legs[near ? 2 : 0]!);
+    if (courier) g.rect(foot[0] - 3, foot[1], 5, 2, HAIR[near ? 2 : 1]!);
+    else g.rect(foot[0] - 3, foot[1], 5, 1, SHIRT[near ? 2 : 1]!).rect(foot[0] - 3, foot[1] + 1, 5, 1, near ? "#ffffff" : SHIRT[2]!);
+  };
+  // The far side first, a shade darker; the body; the near side.
+  arm(arms.farArm, false);
+  leg(pose.far, false);
+  g.poly(
+    [
+      [sh[0] - 3, sh[1] - 2],
+      [sh[0] + 4, sh[1] - 2],
+      [hip[0] + 3, hip[1] + 1],
+      [hip[0] - 3, hip[1] + 1],
+    ],
+    (x, y) => ramp(top, 0.9 - (y - sh[1]) / 30 - (x - sh[0] + 3) / 26, x, y),
+  );
+  if (courier) for (let x = Math.min(sh[0], hip[0]) - 3; x <= Math.max(sh[0], hip[0]) + 3; x++) for (const y of [hip[1] - 6, hip[1] - 5]) if (g.get(x, y) && x >= sh[0] - 4) g.set(x, y, SHIRT[2]!);
+  leg(pose.near, true);
+  if (carry === "under") orderBox(g, hip[0] - 3, hip[1] - 10);
+  if (carry === "front") orderBox(g, sh[0] - 10, sh[1] + 4);
+  if (carry === "over") orderBox(g, 7, oy - 9 + bob);
+  arm(arms.nearArm, true);
+  // The head.
+  const hc: Joint = [sh[0] - 2, sh[1] - 9];
+  g.rect(sh[0] - 1, sh[1] - 4, 3, 3, courier ? SKIN[2]! : HOOD[1]!);
+  if (courier) {
+    g.ellipse(hc[0], hc[1], 5.2, 5.6, (x, y) => ramp(PHAIR, 0.95 - (y - hc[1] + 5) / 14 - (x - hc[0] + 5) / 24, x, y));
+    g.rect(hc[0] - 5, hc[1], 3, 4, SKIN[3]!).set(hc[0] - 5, hc[1] + 1, INK).set(hc[0] - 6, hc[1] + 3, SKIN[2]!);
+    g.rect(hc[0] - 4, hc[1] - 5, 9, 1, STEEL[5]!).rect(hc[0] - 1, hc[1] - 1, 3, 4, STEEL[3]!);
+  } else {
+    g.ellipse(hc[0], hc[1], 5.2, 5.8, (x, y) => ramp(HOOD, 0.9 - (y - hc[1] + 5) / 14 - (x - hc[0] + 5) / 22, x, y));
+    g.rect(hc[0] - 5, hc[1] - 1, 3, 4, SKIN[2]!).set(hc[0] - 5, hc[1], INK);
+    g.rect(hc[0] - 6, hc[1] + 2, 5, 3, RED[2]!).set(hc[0] - 6, hc[1] + 2, RED[3]!).set(hc[0] + 4, hc[1] + 2, RED[1]!);
+    g.rect(hc[0] - 2, hc[1] - 4, 1, 8, HOOD[4]!);
+  }
+  return g.outline(INK);
+}
+
+/** A cartoon brawl: a cloud of dust with a fist, a boot, a trainer and stars flying out of it. 56 x 44. */
+function brawl(frame: number): Pix {
+  const g = new Pix(56, 44);
+  const fist = (x0: number, y0: number, x1: number, y1: number, sleeve: string, skin: string) => g.taper([[x0, y0], [x1, y1]], 3.2, 3, sleeve).ellipse(x1, y1, 1.8, 1.8, skin);
+  const kick = (x0: number, y0: number, x1: number, y1: number, leg: string, shoe: string) => g.taper([[x0, y0], [x1, y1]], 3.4, 3, leg).rect(x1 - 2, y1 - 1, 5, 3, shoe);
+  if (frame === 0) {
+    fist(18, 20, 5, 16, JACKET[2]!, SKIN[3]!);
+    kick(38, 30, 50, 34, JEANS[2]!, "#ffffff");
+  } else if (frame === 1) {
+    kick(20, 32, 8, 38, NAVY[2]!, HAIR[2]!);
+    fist(36, 14, 46, 6, HOOD[3]!, SKIN[2]!);
+  } else {
+    fist(36, 18, 50, 13, JACKET[3]!, SKIN[3]!);
+    kick(18, 28, 5, 30, JEANS[2]!, "#ffffff");
+  }
+  // The cloud, its puffs swelling and shifting from one picture to the next.
+  const puffs = [
+    [16, 24, 10],
+    [28, 15, 11],
+    [40, 23, 10],
+    [21, 31, 9],
+    [35, 31, 9],
+    [28, 24, 12],
+  ] as const;
+  puffs.forEach(([x, y, rad], i) => {
+    const j = ((i + frame) % 3) - 1;
+    const swell = (i + frame) % 2;
+    g.ellipse(x + j, y + (frame === 1 ? -j : j), rad + swell, rad - 1 + swell, (xx, yy) => ramp(STEAM, 1 - (yy - y + rad) / (rad * 2.8) + (hash(xx, yy) % 9 === 0 ? 0.12 : 0), xx, yy));
+  });
+  if (frame === 1) g.ellipse(27, 4, 3, 2.4, PHAIR[3]!);
+  const star = (x: number, y: number) => g.rect(x - 2, y, 5, 1, AMBER[4]!).rect(x, y - 2, 1, 5, AMBER[4]!).set(x, y, "#ffffff");
+  for (const [x, y] of frame === 0
+    ? [[46, 5] as const]
+    : frame === 1
+      ? ([
+          [6, 8],
+          [50, 12],
+        ] as const)
+      : ([
+          [10, 3],
+          [47, 36],
+        ] as const))
+    star(x, y);
+  return g.outline(INK);
+}
+
+/** The thief flat on his back, a knee up, stars going round his head. 40 x 22. */
+function knockedOut(frame: number): Pix {
+  const g = new Pix(40, 22);
+  const hip: Joint = [23, 17];
+  g.taper([hip, [35, 18]], 4, 3, JEANS[1]!).rect(35, 13, 2, 5, SHIRT[2]!).rect(37, 14, 1, 4, "#ffffff");
+  g.taper([hip, [29, 11], [33, 18]], 4, 3, JEANS[2]!).rect(32, 18, 5, 2, "#ffffff");
+  g.poly(
+    [
+      [8, 13],
+      [24, 14],
+      [24, 20],
+      [8, 20],
+    ],
+    (x, y) => ramp(HOOD, 0.85 - (y - 13) / 14 - (x - 8) / 60, x, y),
+  );
+  g.taper([[11, 14], [7, 9], [4, 10]], 3, 2.6, HOOD[2]!).ellipse(4, 10, 1.3, 1.3, SKIN[2]!);
+  g.taper([[16, 19], [21, 21]], 3, 2.6, HOOD[3]!).ellipse(21, 21, 1.2, 1, SKIN[3]!);
+  g.ellipse(5, 16, 4.8, 4.6, (x, y) => ramp(HOOD, 0.85 - (y - 11) / 12, x, y));
+  g.rect(3, 12, 4, 3, SKIN[2]!).set(3, 13, INK).set(5, 13, INK).rect(2, 14, 5, 2, RED[2]!);
+  g.outline(INK);
+  // Stars round his head (their round is a third of a turn, so it loops without a jump).
+  for (let k = 0; k < 3; k++) {
+    const a = (k * 2 * Math.PI) / 3 + (frame * Math.PI) / 6;
+    const x = Math.round(8 + Math.cos(a) * 6.5);
+    const y = Math.round(6 + Math.sin(a) * 2.4);
+    const near = Math.sin(a) >= 0;
+    g.rect(x - 1, y, 3, 1, AMBER[near ? 4 : 2]!).rect(x, y - 1, 1, 3, AMBER[near ? 4 : 2]!).set(x, y, near ? "#ffffff" : AMBER[4]!);
+  }
+  return g;
+}
+
+/** The snatch's pictures, and their sizes in art pixels (the desktop places them by their bottom middle). */
+export const CYBERPUNK_CHASE = {
+  sneak: [24, 46],
+  flee: [24, 46],
+  run: [24, 46],
+  chase: [24, 46],
+  brawl: [56, 44],
+  down: [40, 22],
+  cheer: [24, 56],
+  carry: [24, 46],
+} as const;
+export type ChasePiece = keyof typeof CYBERPUNK_CHASE;
+
+/**
+ * One picture of the bag snatch, facing left (the desktop turns them round): the thief creeping
+ * up, running off with her box, running off without it; the courier giving chase; the brawl in a
+ * cloud of dust; him seeing stars; her with the box held high, and carrying it back. Lit like the
+ * cast under the stall's lamps, so they keep their colours out on the street.
+ */
+export function cyberpunkChase(p: Paint, piece: ChasePiece): string {
+  const c = ctx(p, 61);
+  const play = (pics: Pix[], period: number) => frames(c, pics, 0, 0, period, 0, "lamp");
+  switch (piece) {
+    case "sneak":
+      return play(
+        WALK.map((pose) => runner("thief", { ...pose, bob: pose.bob + 1, lean: -1 })),
+        0.44,
+      );
+    case "flee":
+      return play(
+        RUN.map((pose) => runner("thief", pose, "under")),
+        0.32,
+      );
+    case "run":
+      return play(
+        RUN.map((pose) => runner("thief", pose)),
+        0.32,
+      );
+    case "chase":
+      return play(
+        RUN.map((pose) => runner("courier", pose)),
+        0.24,
+      );
+    case "brawl":
+      return play([0, 1, 2].map(brawl), 0.3);
+    case "down":
+      return play([0, 1, 2, 3].map(knockedOut), 0.8);
+    case "cheer":
+      return play(
+        [CHEER, { ...CHEER, bob: -1 }].map((pose) => runner("courier", pose, "over", 56)),
+        0.5,
+      );
+    case "carry":
+      return play(
+        WALK.map((pose) => runner("courier", pose, "front")),
+        0.36,
+      );
+  }
+}

@@ -4,12 +4,14 @@ import {
   dayPart,
   SCENES,
   sceneBackdrop,
+  sceneChase,
   sceneCorner,
   sceneCrest,
   sceneFloor,
   sceneFlyer,
   sceneFlyerBox,
   sceneHasPanel,
+  sceneHasView,
   sceneHasWeather,
   sceneLook,
   sceneOf,
@@ -18,6 +20,7 @@ import {
   scenePerch,
   sceneRail,
   sceneRailWidth,
+  sceneView,
   sceneWeather,
   seasonAt,
   type SceneLook,
@@ -42,6 +45,8 @@ const drawings = (look: SceneLook) =>
     sceneFloor(s.id, look, 1500),
     scenePerch(s.id, look),
     ...[scenePanel(s.id, look, 900), scenePanel(s.id, look, 380), sceneWeather(s.id, look, 1440, 900), sceneWeather(s.id, look, 500, 300)].filter((a) => a !== null),
+    // The view through the page is a big drawing: here at a small size (the city test draws it full size).
+    ...[sceneView(s.id, look, 500, 300, 0)].filter((a) => a !== null),
   ]);
 
 /** Every opened element is closed, in order. */
@@ -72,6 +77,18 @@ describe("scenes", () => {
       }
     }
     // Every theme, every drawing, in 33 looks: give it room when the whole suite runs at once.
+  }, 30_000);
+
+  it("turns pictures exactly: every picture's share of its round is whole hundredths of a second", () => {
+    let loops = 0;
+    for (const look of [at("day", "clear", true), at("night", "rain", true)])
+      for (const art of [...drawings(look), ...Object.values(sceneChase("cyberpunk", look)!)])
+        for (const m of art.svg.matchAll(/class="lm-px-f([234])" style="animation-delay:-?[\d.]+s;animation-duration:([\d.]+)s"/g)) {
+          const share = (Number(m[2]) * 100) / Number(m[1]);
+          expect(Math.abs(share - Math.round(share))).toBeLessThan(1e-6);
+          loops++;
+        }
+    expect(loops).toBeGreaterThan(100);
   }, 30_000);
 
   it("carries animation classes only when animated", () => {
@@ -222,8 +239,40 @@ describe("scenes", () => {
     // The signs (and the lanterns) light up from golden hour, and only lit things are switches.
     expect(rails.get("afternoon")).not.toMatch(/lm-light/);
     expect(rails.get("night")).toMatch(/lm-light/);
-    // The ring round the tower's crown is the city's light switch, at every hour.
+    // The neon on the brick wall is the city's light switch, at every hour.
     for (const time of ["day", "night"] as const) expect(scenePanel("cyberpunk", at(time, "clear", true), 900)!.svg).toMatch(/data-poke="light"/);
+    // The page looks out on the city, with the ringed tower over the stall; nothing in the view
+    // answers to a tap (it lies behind the words), and only the city has one.
+    expect(sceneHasView("cyberpunk")).toBe(true);
+    for (const [time, weather] of [["day", "clear"], ["night", "rain"], ["midnight", "snow"]] as const) {
+      const view = sceneView("cyberpunk", at(time, weather, true), 1100, 820, 320)!;
+      expect([view.width, view.height]).toEqual([1100, 820]);
+      expect(balanced(view.svg)).toBe(true);
+      expect(view.svg).not.toMatch(/data-poke|data-actor|NaN|undefined|Infinity/);
+    }
+    for (const id of ["medieval", "workstation", "forest", "restaurant"] as const) {
+      expect(sceneHasView(id)).toBe(false);
+      expect(sceneView(id, at("day", "clear", false), 1100, 820, 320)).toBeNull();
+    }
+    // Her order box sits by her stool only while she eats (it's what the thief snatches), and the
+    // door he slips out of is marked at every hour.
+    for (const [part, svg] of rails) {
+      expect(/data-actor="bag"/.test(svg)).toBe(part === "afternoon" || part === "night");
+      expect(svg).toMatch(/data-mark="door"/);
+    }
+    // The chase is drawn for the city alone: every picture, standing on its bottom middle, well formed.
+    const chase = sceneChase("cyberpunk", at("day", "clear", true))!;
+    expect(Object.keys(chase).sort()).toEqual(["brawl", "carry", "chase", "cheer", "down", "flee", "run", "sneak"]);
+    for (const look of [at("day", "clear", true), at("night", "rain", true), at("midnight", "snow", true, false)])
+      for (const sprite of Object.values(sceneChase("cyberpunk", look)!)) {
+        expect(sprite.foot).toEqual([sprite.width / 2, sprite.height]);
+        expect(balanced(sprite.svg)).toBe(true);
+        expect(sprite.svg).not.toMatch(/NaN|undefined|Infinity/);
+      }
+    for (const sprite of Object.values(chase)) expect(sprite.svg).toMatch(/lm-px-f[234]/);
+    expect(sceneChase("medieval", at("day", "clear", true))).toBeNull();
+    // Still art (calm motion) shows one picture of each.
+    expect(sceneChase("cyberpunk", at("day", "clear", true, false))!.run.svg).not.toMatch(/lm-px/);
     // Its rain falls straight down.
     const rain = sceneWeather("cyberpunk", at("night", "rain", true), 1440, 900)!.svg;
     for (const m of rain.matchAll(/--dx:(-?[\d.]+)px;--dy:(-?[\d.]+)px/g)) {

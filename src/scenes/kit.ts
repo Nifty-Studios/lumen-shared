@@ -157,6 +157,8 @@ export interface Paint {
   look: SceneLook;
 }
 
+const secs = (v: number) => +v.toFixed(2) || 0;
+
 export function paint(look: SceneLook): Paint {
   const night = 1 - look.daylight;
   const dusk: Rgb = hex(look.dark ? "#0b0e1f" : "#2c3058");
@@ -184,8 +186,9 @@ export function paint(look: SceneLook): Paint {
       if (!look.animated) return "";
       const style = [
         origin ? `transform-origin:${n(origin[0])}px ${n(origin[1])}px` : "",
-        delay !== undefined ? `animation-delay:${n(-delay)}s` : "",
-        duration !== undefined ? `animation-duration:${n(duration)}s` : "",
+        // Times to the hundredth: quick loops (a runner's four pictures in a quarter second) must meet exactly.
+        delay !== undefined ? `animation-delay:${secs(-delay)}s` : "",
+        duration !== undefined ? `animation-duration:${secs(duration)}s` : "",
         vars ?? "",
       ].filter(Boolean);
       return ` class="lm-${cls}"${style.length ? ` style="${style.join(";")}"` : ""}`;

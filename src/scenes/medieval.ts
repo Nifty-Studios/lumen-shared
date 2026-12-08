@@ -189,7 +189,7 @@ const glow = (c: Ctx, px: Pix, ox = 0, oy = 0, attrs = "") => px.svg(ox * c.u, o
 
 /**
  * Pictures of one thing that take turns (a flame, a flag, grass in the wind): `period` seconds
- * for the round, which should split into tenths per picture so the turns meet exactly. Two,
+ * for the round, which should split into hundredths per picture so the turns meet exactly. Two,
  * three or four pictures; when the art is still, only the first shows.
  */
 function frames(c: Ctx, pics: Pix[], ox: number, oy: number, period: number, delay = 0, lit = true): string {

@@ -77,7 +77,7 @@ export const SCENES: Scene[] = [
   {
     id: "cyberpunk",
     name: "Cyberpunk city",
-    description: "A tower with a ring of light over a city that never sleeps, in pixels: a noodle stall, a courier, a robot cat",
+    description: "A city that never sleeps, in pixels: a graffiti-sprayed brick wall, a tower with a ring of light through the page, a noodle stall",
     icon: "building",
     night: true,
     accent: ["#2ee6f6", "#3ff0ff"],
@@ -95,7 +95,24 @@ import { seasonLeaves, forestCrest, forestFloor, forestPerch, forestRail } from 
 import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
 import { workstationCrest, workstationFloor, workstationPerch, workstationRail } from "./workstation";
-import { CYBERPUNK_FLYER, CYBERPUNK_RAIL_WIDTH, cyberpunkBackdrop, cyberpunkFlyer, cyberpunkCorner, cyberpunkCrest, cyberpunkFloor, cyberpunkOverhead, cyberpunkPanel, cyberpunkPerch, cyberpunkRail, cyberpunkWeather } from "./cyberpunk";
+import {
+  CYBERPUNK_CHASE,
+  CYBERPUNK_FLYER,
+  CYBERPUNK_RAIL_WIDTH,
+  cyberpunkBackdrop,
+  cyberpunkChase,
+  cyberpunkCorner,
+  cyberpunkCrest,
+  cyberpunkFloor,
+  cyberpunkFlyer,
+  cyberpunkOverhead,
+  cyberpunkPanel,
+  cyberpunkPerch,
+  cyberpunkRail,
+  cyberpunkView,
+  cyberpunkWeather,
+  type ChasePiece,
+} from "./cyberpunk";
 import { MEDIEVAL_FLYER, MEDIEVAL_RAIL_WIDTH, medievalBackdrop, medievalCorner, medievalCrest, medievalFloor, medievalFlyer, medievalOverhead, medievalPanel, medievalPerch, medievalRail, medievalWeather } from "./medieval";
 import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, radial, rng, SCENE_PANEL_WIDTH, steam, vine, type Paint, type SceneArt, type SceneLook, type Stop } from "./kit";
 
@@ -846,6 +863,12 @@ interface Drawings {
   panel?: (p: Paint, height: number) => string;
   /** Rain and snow over the whole window, for a theme that draws its own (in its own style). */
   weather?: (p: Paint, width: number, height: number) => string;
+  /**
+   * A view through the page itself (the Cyberpunk city), behind the words and in front of the
+   * page's glass: `width` x `height` units, the page's size, with its rail `rail` units wide at
+   * the right (0 without one).
+   */
+  view?: (p: Paint, width: number, height: number, rail: number) => string;
   /** How wide the page's rail is drawn, in units (SCENE_RAIL_WIDTH when not given). */
   railWidth?: number;
 }
@@ -876,6 +899,7 @@ const DRAWINGS: Record<SceneId, Drawings> = {
     perch: cyberpunkPerch,
     panel: cyberpunkPanel,
     weather: cyberpunkWeather,
+    view: cyberpunkView,
     railWidth: CYBERPUNK_RAIL_WIDTH,
   },
 };
@@ -952,6 +976,22 @@ export function sceneWeather(id: SceneId, look: SceneLook, width: number, height
   return draw(w, h, "xMinYMin slice", () => weather(p, w, h));
 }
 
+/** Whether a theme draws a view through the page (`sceneView`). */
+export const sceneHasView = (id: SceneId | null | undefined): boolean => !!id && !!drawingsOf(id).view;
+
+/**
+ * The view through a page `width` x `height` units (its rail `rail` units wide at the right, 0
+ * without one), for a theme that draws one; null for the others. Drawn a unit to a pixel.
+ */
+export function sceneView(id: SceneId, look: SceneLook, width: number, height: number, rail: number): SceneArt | null {
+  const view = drawingsOf(id).view;
+  if (!view) return null;
+  const p = paint(look);
+  const w = Math.max(240, Math.round(width));
+  const h = Math.max(240, Math.round(height));
+  return draw(w, h, "xMinYMax slice", () => view(p, w, h, Math.max(0, Math.round(rail))));
+}
+
 /** The ground along the bottom of the page (64 tall), drawn for a page `width` units wide. */
 export function sceneFloor(id: SceneId, look: SceneLook, width: number): SceneArt {
   const p = paint(look);
@@ -984,4 +1024,26 @@ export function sceneFlyer(id: SceneId, look: SceneLook): SceneArt | null {
   const p = paint(look);
   const box = sceneFlyerBox(id);
   return draw(box.width, box.height, "xMidYMid meet", () => (id === "cyberpunk" ? cyberpunkFlyer(p) : medievalFlyer(p)));
+}
+
+export type { ChasePiece };
+
+/** One picture of a story played over the page, with the point it stands on (its bottom middle), in units. */
+export interface SceneSprite extends SceneArt {
+  foot: [number, number];
+}
+
+/**
+ * The pictures of the Cyberpunk city's bag snatch (the desktop plays it when the courier at the
+ * counter is tapped), each facing left, at the rail's scale; null for themes without one.
+ */
+export function sceneChase(id: SceneId, look: SceneLook): Record<ChasePiece, SceneSprite> | null {
+  if (id !== "cyberpunk") return null;
+  const p = paint(look);
+  const out = {} as Record<ChasePiece, SceneSprite>;
+  for (const piece of Object.keys(CYBERPUNK_CHASE) as ChasePiece[]) {
+    const [w, h] = CYBERPUNK_CHASE[piece];
+    out[piece] = { ...draw(w * 2, h * 2, "xMidYMax meet", () => cyberpunkChase(p, piece)), foot: [w, h * 2] };
+  }
+  return out;
 }
