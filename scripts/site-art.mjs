@@ -84,9 +84,10 @@ for (const [id, hours] of Object.entries(HOURS)) {
       put(`${hour}-backdrop.svg`, sceneBackdrop(id, look).svg);
     } else {
       // The city, as wide as the ground, with the rail at its right (12 in, as in the app: the
-      // page puts the view 12 past its edge) and its quiet stretch left of the stall, behind the
-      // headline in the middle of the screen.
-      put(`${hour}-view.svg`, sceneView(id, look, W + 12, H, sceneRailWidth(id), [W - 1300, W - 520]).svg);
+      // page puts the view 12 past its edge). Its quiet stretch is where the page's headline
+      // stands on laptop and desktop screens (the art is scaled to the hero's height), so the
+      // mural's great face comes out just right of the words, by the stall.
+      put(`${hour}-view.svg`, sceneView(id, look, W + 12, H, sceneRailWidth(id), [W - 940, W - 350]).svg);
     }
     const weather = sceneWeather(id, look, 1600, H + 120);
     if (weather) put(`${hour}-weather.svg`, weather.svg);
