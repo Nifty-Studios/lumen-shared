@@ -340,10 +340,14 @@ export function taper(pts: [number, number][], w0: number, w1: number, steps = 8
   return `M${left.join("L")}L${right.reverse().join("L")}Z`;
 }
 
-/** A tile `w` x `h` (user units) repeated across whatever is filled with the returned paint. */
-export function pattern(w: number, h: number, body: string) {
+/**
+ * A tile `w` x `h` (user units) repeated across whatever is filled with the returned paint, its
+ * grid starting at (`x`, `y`) (so a screen's pixels can line up with its own corner).
+ */
+export function pattern(w: number, h: number, body: string, x = 0, y = 0) {
   const id = `lm-g${++gradients}`;
-  pending.push(`<pattern id="${id}" width="${n(w)}" height="${n(h)}" patternUnits="userSpaceOnUse">${body}</pattern>`);
+  const at = x || y ? ` x="${n(x)}" y="${n(y)}"` : "";
+  pending.push(`<pattern id="${id}"${at} width="${n(w)}" height="${n(h)}" patternUnits="userSpaceOnUse">${body}</pattern>`);
   return `url(#${id})`;
 }
 

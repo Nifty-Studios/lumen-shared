@@ -6,8 +6,9 @@
 // and a lamp. The page itself looks out over the city: towers in three planes of haze, sky lanes,
 // and the tower with a ring of light round its crown standing over a noodle stall. Behind the
 // glass the skyline goes on. Up the right of the page the stall keeps a small cast: the cook, a
-// courier with a hover-bike, a robot cat and a delivery drone; when she's eating, a thief is
-// never far off (the chase pictures at the end of this file).
+// courier with her flying car, a robot cat and a delivery drone; when she's eating, a thief is
+// never far off (the chase pictures at the end of this file), and a tap on her car takes her for
+// a ride over the page (the ride's pictures, before them).
 //
 // Morning: shutters going up, the first drones, the cat stretching. Afternoon: the lunch rush,
 // the courier eating at the counter. Golden hour: the glass turns orange and the signs flicker
@@ -22,8 +23,8 @@
 
 import { hex, mix, toHex, type Rgb } from "../ambient/color";
 import { stencilCat, tag, throwUp } from "./graffiti";
-import { dayPart, lin, n, n3, pattern, radial, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
-import { grid, hash, Pix, ramp, shade, threshold, turnAt } from "./pixel";
+import { dayPart, pattern, rng, SCENE_PANEL_WIDTH, type DayPart, type Paint } from "./kit";
+import { grid, hash, Pix, type Pt, ramp, shade, threshold, turnAt } from "./pixel";
 
 /** Drawing units per pixel. */
 const U = 2;
@@ -228,7 +229,7 @@ function neon(c: Ctx, shape: Pix, pal: readonly string[], ox: number, oy: number
 
 // ---- signs: made-up letters, so no sign says anything (and none is anyone's brand) ---------
 
-const LETTERS = [
+export const LETTERS = [
   ["#####", "...#.", "..#..", "..#..", "..#.."],
   ["#.#.#", "#.#.#", "....#", "...#.", "##..."],
   ["..#..", "#####", "..#..", ".#.#.", "#...#"],
@@ -242,7 +243,7 @@ const LETTERS = [
 ];
 
 /** A row (or a column) of letters, 5 x 5 each with a pixel between, as a shape for `neon`. */
-function lettering(indices: readonly number[], vertical = false): Pix {
+export function lettering(indices: readonly number[], vertical = false): Pix {
   const n = indices.length;
   const px = new Pix(vertical ? 5 : n * 6 - 1, vertical ? n * 6 - 1 : 5);
   indices.forEach((k, i) => {
@@ -482,352 +483,6 @@ export function cyberpunkPanel(p: Paint, height: number): string {
       }
     s += on ? glow(c, wet, 0, 0, 'opacity="0.8"') : out(c, wet);
   }
-  return s;
-}
-
-// ---- the view through the page ----------------------------------------------------------------
-
-/** The city's colours for each part of the day: glow on the horizon, three depths of tower, how lit it is. */
-const CITY: Record<DayPart, { glow: string; glowA: number; far: string; mid: string; near: string; edge: string; lit: number; neon: number; screens: number }> = {
-  morning: { glow: "#e2a0b8", glowA: 0.55, far: "#8a7c98", mid: "#5a4e6c", near: "#2e2838", edge: "#c8b0d0", lit: 0.12, neon: 0.35, screens: 0.6 },
-  afternoon: { glow: "#a8bcd8", glowA: 0.5, far: "#7c8aa6", mid: "#4c566e", near: "#262c3a", edge: "#c0d0e4", lit: 0.06, neon: 0.3, screens: 0.55 },
-  golden: { glow: "#f08048", glowA: 0.62, far: "#8a5260", mid: "#4e2c40", near: "#24141e", edge: "#ffb080", lit: 0.6, neon: 0.85, screens: 0.9 },
-  night: { glow: "#9a2cb0", glowA: 0.5, far: "#221838", mid: "#140e24", near: "#090712", edge: "#6a4aa0", lit: 1, neon: 1, screens: 1 },
-  midnight: { glow: "#4a3470", glowA: 0.32, far: "#171420", mid: "#0f0d16", near: "#07060b", edge: "#3c3456", lit: 0.45, neon: 0.6, screens: 0.55 },
-};
-const NEON = ["#2ee6f6", "#ff3fa0", "#9a6bff", "#ffb347", "#5effc1", "#ff5a6a"];
-
-/**
- * The page is a window on the city, drawn smooth (not in pixels). Front to back: two giant dark
- * towers traced with thin neon (one stands behind the words, so they read on its dark face), a
- * tower beside the words carrying a great mural screen, decks and sky bridges between the towers,
- * the tall towers of the middle city with their lit floors, neon and screens, the skyline in the
- * haze, and the waterfront with the city's lights in the water. The tower with the ring of light
- * stands over the noodle stall (`rail` is the page rail's width in units, 0 without one). The sky
- * is left out: the page's glass, and the sun or the moon through it, shows above the towers.
- * `width` and `height` are the page's size in units, a unit to a pixel.
- */
-export function cyberpunkView(p: Paint, width: number, height: number, rail: number): string {
-  const c = ctx(p, 97);
-  const { part } = c;
-  const W = width;
-  const H = height;
-  const k = CITY[part];
-  const late = part === "midnight";
-  const r = rng(4040 + Math.round(W / 97));
-  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
-  const tint = (a: string, b: string, t: number) => toHex(mix(hex(a), hex(b), t));
-  const base = H - 40; // the waterfront, just behind the street along the bottom
-  const tx = Math.max(60, rail ? W - 12 - rail * 0.53 : W * 0.8); // the ringed tower, over the stall
-  const wordsEnd = rail ? W - rail - 120 : W * 0.7; // about where the lines of text end
-  const sky = hex(p.look.sky[2] ?? k.glow);
-  const far = toHex(mix(hex(k.far), sky, 0.3));
-  const snow = p.look.snow;
-
-  // Windows: fine irregular grids, a few of each colour, so no two faces look stamped.
-  const windowSet = (colors: readonly string[], cw: number, ch: number, fill: number) => {
-    const cols = 8;
-    const rows = 10;
-    let body = "";
-    for (let y = 0; y < rows; y++) {
-      const floor = r(); // whole floors lit, or dark, or scattered
-      for (let x = 0; x < cols; x++) {
-        const on = floor < 0.15 ? r() < 0.95 : floor < 0.3 ? r() < 0.08 : r() < fill;
-        if (on) body += `<rect x="${x * cw}" y="${y * ch}" width="${n(cw * 0.62)}" height="${n(ch * 0.55)}" fill="${pick(colors)}" opacity="${n3(0.45 + r() * 0.55)}"/>`;
-      }
-    }
-    return pattern(cw * cols, ch * rows, body);
-  };
-  const day = part === "morning" || part === "afternoon";
-  const WARM = late ? ["#c8b48a", "#9a8a70"] : ["#ffd89a", "#ffc070", "#fff0c8"];
-  const COOL = ["#bfe8ff", "#8ad8ff", "#e0f4ff"];
-  const MIXED = [...WARM, ...COOL, "#ff9ad0"];
-  const sets = {
-    far: [windowSet(WARM, 3, 4, 0.35), windowSet(COOL, 3, 4, 0.3)],
-    mid: [windowSet(WARM, 4, 5, 0.42), windowSet(COOL, 4, 5, 0.38), windowSet(MIXED, 5, 6, 0.4), windowSet(WARM, 6, 6, 0.5)],
-    near: [windowSet(WARM, 5, 7, 0.5), windowSet(MIXED, 5, 7, 0.45)],
-  };
-  // By day the glass shows the sky instead: pale columns of reflection.
-  const glassFace = (x: number, y: number, w: number, h: number, bodyColor: string) =>
-    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(x, y, x + w * 0.6, y + h, [[0, tint(bodyColor, k.edge, 0.55), 0.55], [0.5, bodyColor, 0], [1, tint(bodyColor, k.edge, 0.3), 0.35]])}"/>`;
-
-  /** A thin neon line with its glow around it. */
-  const strip = (x: number, y1: number, y2: number, color: string, a: number, wide = 1.4) =>
-    `<rect x="${n(x - wide * 2.5)}" y="${n(y1)}" width="${n(wide * 5)}" height="${n(y2 - y1)}" fill="${color}" opacity="${n3(a * 0.14)}"/><rect x="${n(x - wide / 2)}" y="${n(y1)}" width="${n(wide)}" height="${n(y2 - y1)}" fill="${color}" opacity="${n3(a)}"/>`;
-  const band = (x: number, y: number, w: number, color: string, a: number) =>
-    `<rect x="${n(x)}" y="${n(y - 3)}" width="${n(w)}" height="8" fill="${color}" opacity="${n3(a * 0.14)}"/><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="2" fill="${color}" opacity="${n3(a)}"/>`;
-
-  let s = "";
-  let lights = ""; // everything the light switch puts out
-  // The city's glow on the haze, behind everything.
-  s += `<rect x="0" y="${n(H * 0.1)}" width="${n(W)}" height="${n(base - H * 0.1)}" fill="${lin(0, H * 0.1, 0, base, [[0, k.glow, 0], [0.5, k.glow, k.glowA * 0.45], [1, k.glow, k.glowA]])}"/>`;
-
-  // ---- far: the skyline in the haze ----
-  for (let x = -10; x < W + 10; ) {
-    const w = 14 + r() * 30;
-    const top = H * (0.22 + r() * 0.36);
-    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${far}"/>`;
-    if (r() < 0.3) s += `<rect x="${n(x + w / 2 - 0.6)}" y="${n(top - 20 - r() * 30)}" width="1.2" height="52" fill="${far}"/>`;
-    if (!day) s += `<rect x="${n(x + 1)}" y="${n(top + 3)}" width="${n(w - 2)}" height="${n(base - top - 3)}" fill="${pick(sets.far)}" opacity="${n3(k.lit * 0.55)}"/>`;
-    x += w + r() * 5;
-  }
-  s += `<rect x="0" y="${n(H * 0.25)}" width="${n(W)}" height="${n(base - H * 0.25)}" fill="${lin(0, H * 0.25, 0, base, [[0, k.glow, 0], [1, k.glow, k.glowA * 0.5]])}"/>`;
-
-  // ---- middle: the tall towers ----
-  type Tower = { x: number; w: number; top: number };
-  const towers: Tower[] = [];
-  for (let x = -20; x < W + 20; ) {
-    const w = 40 + r() * 60;
-    const nearRing = Math.abs(x + w / 2 - tx) < w / 2 + 40;
-    const top = nearRing ? H * (0.55 + r() * 0.15) : H * (0.12 + r() * 0.36);
-    towers.push({ x, w, top });
-    x += w + 3 + r() * 16;
-  }
-  for (const t of towers) {
-    const { x, w, top } = t;
-    const body = lin(x, 0, x + w, 0, [[0, tint(k.mid, k.edge, 0.14), 1], [0.45, k.mid, 1], [1, tint(k.mid, "#000000", 0.35), 1]]);
-    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${body}"/>`;
-    const kind = r();
-    if (kind < 0.28) s += `<rect x="${n(x + w * 0.15)}" y="${n(top - 20)}" width="${n(w * 0.7)}" height="21" fill="${body}"/><rect x="${n(x + w * 0.3)}" y="${n(top - 34)}" width="${n(w * 0.4)}" height="15" fill="${body}"/>`;
-    else if (kind < 0.46) s += `<path d="M${n(x)} ${n(top + 1)}L${n(x + w)} ${n(top - 24)}V${n(top + 1)}Z" fill="${body}"/>`;
-    else if (kind < 0.62) for (let i = 0; i < 4; i++) s += `<rect x="${n(x + w * (0.2 + i * 0.18))}" y="${n(top - 12)}" width="3" height="13" fill="${body}"/>`;
-    else s += `<rect x="${n(x + w * 0.62)}" y="${n(top - 50)}" width="1.6" height="51" fill="${tint(k.mid, k.edge, 0.3)}"/>`;
-    if (day) s += glassFace(x, top, w, base - top, k.mid);
-    s += `<rect x="${n(x + 3)}" y="${n(top + 6)}" width="${n(w - 6)}" height="${n(base - top - 6)}" fill="${pick(sets.mid)}" opacity="${n3(Math.max(0.1, k.lit) * (0.6 + r() * 0.4))}"/>`;
-    s += `<rect x="${n(x)}" y="${n(top)}" width="1" height="${n(base - top)}" fill="${k.edge}" opacity="0.4"/>`;
-    const color = pick(NEON);
-    const a = k.neon * (late && r() < 0.5 ? 0.3 : 0.85);
-    if (r() < 0.4) {
-      const count = 2 + Math.floor(r() * 4);
-      for (let i = 0; i < count; i++) lights += strip(x + 4 + ((w - 8) * (i + 0.5)) / count, top + 4, base, i % 2 ? color : pick(NEON), a, 1);
-    } else if (r() < 0.45) for (let y = top + 18; y < base - 20; y += 30 + r() * 44) lights += band(x, y, w, color, a * 0.85);
-    lights += `<rect x="${n(x + 2)}" y="${n(top + 2)}" width="${n(w - 4)}" height="1.4" fill="${pick(NEON)}" opacity="${n3(k.neon * 0.8)}"/>`;
-    if (!day && r() < 0.35) lights += beacon(c, `<circle cx="${n(x + w / 2)}" cy="${n(top - 3)}" r="1.6" fill="#ff3a4a"/>`, 1.6, n(r() * 1.6));
-  }
-
-  // Screens on the middle towers, away from the words.
-  let ads = "";
-  const placed = towers.filter((t) => t.w > 55 && base - t.top > 150 && t.x > wordsEnd - 20 && Math.abs(t.x + t.w / 2 - tx) > t.w / 2 + 40);
-  for (const [i, t] of placed.slice(0, 3).entries()) {
-    const sw = t.w * 0.75;
-    const sh = Math.min(base - t.top - 60, sw * (1.1 + r() * 0.9));
-    ads += screen(i % 4, t.x + (t.w - sw) / 2, t.top + 24 + r() * 30, sw, sh, pick(NEON), pick(NEON), r);
-  }
-
-  // Haze between the middle and the near towers.
-  s += `<rect x="0" y="${n(H * 0.4)}" width="${n(W)}" height="${n(base - H * 0.4)}" fill="${lin(0, H * 0.4, 0, base, [[0, k.glow, 0], [1, k.glow, k.glowA * 0.4]])}"/>`;
-
-  // ---- sky bridges right of the words, running behind the stall's side of the city ----
-  const deckColor = tint(k.near, k.mid, 0.4);
-  for (const y of [H * 0.24, H * 0.4]) {
-    const x0 = wordsEnd + 20;
-    const x1 = W + 10;
-    s += `<rect x="${n(x0)}" y="${n(y)}" width="${n(x1 - x0)}" height="9" fill="${deckColor}"/><rect x="${n(x0)}" y="${n(y + 9)}" width="${n(x1 - x0)}" height="3" fill="${tint(deckColor, "#000000", 0.4)}"/>`;
-    if (snow) s += `<rect x="${n(x0)}" y="${n(y - 1.5)}" width="${n(x1 - x0)}" height="1.8" fill="#e8eef8" opacity="0.85"/>`;
-    lights += `<rect x="${n(x0)}" y="${n(y + 12)}" width="${n(x1 - x0)}" height="16" fill="${lin(0, y + 12, 0, y + 28, [[0, "#2ee6f6", k.neon * 0.22], [1, "#2ee6f6", 0]])}"/>`;
-    for (let x = x0 + 6; x < x1 - 4; x += 14) lights += `<rect x="${n(x)}" y="${n(y + 4)}" width="6" height="1.6" fill="#bfe8ff" opacity="${n3(k.neon * 0.8)}"/>`;
-  }
-
-  // ---- the near giants ----
-  // One behind the words: a dark face with thin neon at its edges, so the text reads on it.
-  const gx = W * 0.16;
-  const gw = Math.min(W * 0.34, Math.max(200, wordsEnd - gx - 60));
-  const gTop = H * 0.04;
-  const giant = lin(gx, 0, gx + gw, 0, [[0, tint(k.near, k.edge, 0.18), 1], [0.08, k.near, 1], [0.92, k.near, 1], [1, tint(k.near, "#000000", 0.5), 1]]);
-  s += `<rect x="${n(gx)}" y="${n(gTop)}" width="${n(gw)}" height="${n(base - gTop)}" fill="${giant}"/>`;
-  s += `<path d="M${n(gx + gw * 0.12)} ${n(gTop)}V${n(gTop - 30)}H${n(gx + gw * 0.88)}V${n(gTop)}Z" fill="${giant}"/>`;
-  if (day) s += glassFace(gx, gTop, gw, base - gTop, k.near);
-  // Sparse windows low down, where the text has usually ended.
-  s += `<rect x="${n(gx + 8)}" y="${n(H * 0.62)}" width="${n(gw - 16)}" height="${n(base - H * 0.62)}" fill="${sets.near[0]}" opacity="${n3(Math.max(0.12, k.lit) * 0.5)}"/>`;
-  const gColors = ["#9a6bff", "#2ee6f6"];
-  for (const [i, f] of [0.02, 0.05, 0.95, 0.98].entries()) lights += strip(gx + gw * f, gTop + 2, base, gColors[i % 2]!, k.neon * 0.9, i === 0 || i === 3 ? 1.4 : 0.8);
-  lights += band(gx, gTop + 4, gw, "#2ee6f6", k.neon * 0.9);
-  // A slim mast on the far left, in the margin: one long line of white light, with glowing nodes on it.
-  const mx = 22;
-  s += `<rect x="${n(mx - 16)}" y="${n(H * 0.02)}" width="32" height="${n(base - H * 0.02)}" fill="${lin(mx - 16, 0, mx + 16, 0, [[0, tint(k.near, k.edge, 0.2), 1], [0.5, k.near, 1], [1, tint(k.near, "#000000", 0.5), 1]])}"/>`;
-  lights += strip(mx, H * 0.02, base, "#eaf2ff", Math.max(0.35, k.neon), 2);
-  for (const f of [0.22, 0.5]) {
-    const y = H * f;
-    lights += `<circle cx="${n(mx)}" cy="${n(y)}" r="16" fill="${radial(mx, y, 16, [[0, "#eaf2ff", 0.35 * k.neon], [1, "#eaf2ff", 0]])}"/><circle cx="${n(mx)}" cy="${n(y)}" r="4.5" stroke="#eaf2ff" stroke-width="1.6" opacity="${n3(Math.max(0.4, k.neon))}"/><circle cx="${n(mx)}" cy="${n(y)}" r="1.6" fill="#ffffff"/>`;
-  }
-
-  // The mural tower beside the words: a great screen of a made-up picture, a hex net above it.
-  const mw = Math.min(130, Math.max(80, (rail ? tx - 70 : W) - wordsEnd));
-  const mX = Math.min(wordsEnd + 10, tx - 70 - mw);
-  if (mX > W * 0.45) {
-    const mTop = H * 0.1;
-    s += `<rect x="${n(mX)}" y="${n(mTop)}" width="${n(mw)}" height="${n(base - mTop)}" fill="${lin(mX, 0, mX + mw, 0, [[0, tint(k.near, k.edge, 0.15), 1], [1, tint(k.near, "#000000", 0.3), 1]])}"/>`;
-    if (day) s += glassFace(mX, mTop, mw, base - mTop, k.near);
-    ads += mural(Math.floor(W / 7) % 3, mX + 6, mTop + 70, mw - 12, Math.min(base - mTop - 140, (mw - 12) * 2.2), r);
-    ads += `<rect x="${n(mX + 6)}" y="${n(mTop + 8)}" width="${n(mw - 12)}" height="56" fill="${pattern(15, 8.7, `<path d="M3.8 0H11.2L15 4.3L11.2 8.7H3.8L0 4.3Z" stroke="#c04aff" stroke-width="1.1" fill="none"/>`)}" opacity="0.9"/>`;
-    s += `<rect x="${n(mX + 6)}" y="${n(base - 60)}" width="${n(mw - 12)}" height="56" fill="${sets.near[1]}" opacity="${n3(Math.max(0.15, k.lit) * 0.8)}"/>`;
-    lights += strip(mX + 1, mTop, base, "#9a6bff", k.neon * 0.9, 1.2) + strip(mX + mw - 1, mTop, base, "#9a6bff", k.neon * 0.9, 1.2);
-  }
-  // Billboards hung off the towers, turned a little.
-  for (const t of towers.filter((t) => t.x > Math.max(wordsEnd, mX + mw + 30) && Math.abs(t.x + t.w / 2 - tx) > 60).slice(0, 2)) {
-    const bw = 44 + r() * 20;
-    const y = t.top + 50 + r() * 120;
-    const g = lin(0, y, 0, y + 26, [[0, pick(NEON), 0.95], [1, pick(NEON), 0.95]]);
-    ads += `<g transform="rotate(${n(-6 + r() * 12)} ${n(t.x)} ${n(y)})"><rect x="${n(t.x - bw * 0.4)}" y="${n(y)}" width="${n(bw)}" height="26" rx="2" fill="${g}"/>${glyphs(t.x - bw * 0.4 + 5, y + 7, bw - 10, 2, "#ffffff", r)}</g>`;
-  }
-  s += `<g${c.p.light}>${lights}</g>`;
-  s += `<g${c.p.light} opacity="${n3(k.screens)}">${ads}</g>`;
-
-  // ---- the ringed tower ----
-  s += ringTower(c, tx, Math.max(40, H * 0.1), base, k);
-
-  // ---- sky traffic: streaks of light along the lanes ----
-  let traffic = "";
-  for (const lane of [0.27, 0.42, 0.56]) {
-    const y = H * lane;
-    for (let x = r() * 60; x < W; x += 40 + r() * 110) {
-      const len = 8 + r() * 18;
-      const going = r() < 0.5;
-      traffic += `<rect x="${n(x)}" y="${n(y + (going ? 0 : 4))}" width="${n(len)}" height="1.6" rx="0.8" fill="${lin(x, 0, x + len, 0, going ? [[0, "#ffffff", 0], [1, "#f4f8ff", 0.9]] : [[0, "#ff3a4a", 0.9], [1, "#ff3a4a", 0]])}"/>`;
-    }
-  }
-  s += day ? `<g opacity="0.45">${traffic.replace(/#f4f8ff|#ff3a4a/g, "#20263a")}</g>` : `<g${c.p.light}>${traffic}</g>`;
-
-  // ---- the front: low blocks and the waterfront ----
-  for (let x = -10; x < W; ) {
-    const w = 30 + r() * 60;
-    const top = base - 22 - r() * 50;
-    if (Math.abs(x + w / 2 - tx) < 40) {
-      x += w;
-      continue;
-    }
-    s += `<rect x="${n(x)}" y="${n(top)}" width="${n(w)}" height="${n(base - top)}" fill="${k.near}"/>`;
-    s += `<rect x="${n(x + 2)}" y="${n(top + 4)}" width="${n(w - 4)}" height="${n(base - top - 6)}" fill="${pick(sets.near)}" opacity="${n3(Math.max(0.15, k.lit) * 0.9)}"/>`;
-    if (snow) s += `<rect x="${n(x)}" y="${n(top - 1.5)}" width="${n(w)}" height="2" fill="#eef2fa" opacity="0.85"/>`;
-    x += w + r() * 4;
-  }
-  // The water, with the city's lights drawn down it in broken streaks.
-  s += `<rect x="0" y="${n(base)}" width="${n(W)}" height="${n(H - base)}" fill="${lin(0, base, 0, H, [[0, tint(k.near, k.glow, 0.3), 1], [1, k.near, 1]])}"/>`;
-  let shine = "";
-  for (let x = 4; x < W; x += 6 + r() * 14) {
-    const color = r() < 0.5 ? pick(WARM) : pick(NEON);
-    for (let y = base + 3; y < H - 2; y += 4 + r() * 5) if (r() < 0.6) shine += `<rect x="${n(x + (r() - 0.5) * 3)}" y="${n(y)}" width="${n(2 + r() * 6)}" height="1" fill="${color}" opacity="${n3((0.25 + r() * 0.4) * Math.max(0.2, k.lit))}"/>`;
-  }
-  s += `<g${c.p.light}>${shine}</g>`;
-  let lamps = "";
-  for (let x = 8; x < W; x += 26) lamps += `<circle cx="${n(x)}" cy="${n(base - 1.5)}" r="1.3" fill="#ffd89a"/>`;
-  s += `<g${c.p.light} opacity="${n3(k.neon)}">${lamps}</g>`;
-  return s;
-}
-
-/** A great screen of a made-up picture: a koi in deep water, a jellyfish, or a ringed planet. */
-function mural(kind: number, x: number, y: number, w: number, h: number, r: () => number): string {
-  const cx = x + w / 2;
-  let s = `<rect x="${n(x - 6)}" y="${n(y - 6)}" width="${n(w + 12)}" height="${n(h + 12)}" fill="${radial(cx, y + h / 2, Math.max(w, h) * 0.7, [[0, "#c04aff", 0.35], [1, "#c04aff", 0]])}"/>`;
-  if (kind === 0) {
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#0a1440", 1], [1, "#2a0a4a", 1]])}"/>`;
-    for (let i = 0; i < 7; i++) s += `<circle cx="${n(x + r() * w)}" cy="${n(y + r() * h)}" r="${n(2 + r() * 5)}" stroke="#6ad8ff" stroke-width="0.8" opacity="0.6"/>`;
-    // The koi, head up, its tail curling.
-    const fy = y + h * 0.3;
-    const L = Math.min(h * 0.55, w * 1.3);
-    s += `<path d="M${n(cx)} ${n(fy)}C${n(cx + w * 0.3)} ${n(fy + L * 0.15)} ${n(cx + w * 0.22)} ${n(fy + L * 0.6)} ${n(cx)} ${n(fy + L * 0.78)}C${n(cx - w * 0.22)} ${n(fy + L * 0.6)} ${n(cx - w * 0.3)} ${n(fy + L * 0.15)} ${n(cx)} ${n(fy)}Z" fill="${lin(0, fy, 0, fy + L, [[0, "#ff8a3a", 1], [1, "#ff3a5a", 1]])}"/>`;
-    s += `<path d="M${n(cx)} ${n(fy + L * 0.74)}Q${n(cx + w * 0.32)} ${n(fy + L * 0.95)} ${n(cx + w * 0.1)} ${n(fy + L * 1.08)}Q${n(cx)} ${n(fy + L * 0.92)} ${n(cx - w * 0.14)} ${n(fy + L * 1.04)}Q${n(cx - w * 0.2)} ${n(fy + L * 0.9)} ${n(cx)} ${n(fy + L * 0.74)}Z" fill="#ff5a7a" opacity="0.9"/>`;
-    s += `<circle cx="${n(cx - w * 0.05)}" cy="${n(fy + L * 0.3)}" r="${n(w * 0.08)}" fill="#fff4e8"/><circle cx="${n(cx + w * 0.06)}" cy="${n(fy + L * 0.5)}" r="${n(w * 0.06)}" fill="#fff4e8"/>`;
-    s += `<circle cx="${n(cx - w * 0.07)}" cy="${n(fy + L * 0.1)}" r="1.6" fill="#140a28"/><circle cx="${n(cx + w * 0.07)}" cy="${n(fy + L * 0.1)}" r="1.6" fill="#140a28"/>`;
-  } else if (kind === 1) {
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#1a0630", 1], [1, "#06142a", 1]])}"/>`;
-    const dy = y + h * 0.28;
-    const R = w * 0.36;
-    for (let i = 0; i < 7; i++) {
-      const sx = cx - R * 0.8 + (i * R * 1.6) / 6;
-      s += `<path d="M${n(sx)} ${n(dy)}Q${n(sx + (i % 2 ? 8 : -8))} ${n(dy + h * 0.25)} ${n(sx)} ${n(dy + h * 0.45)}T${n(sx)} ${n(dy + h * 0.66)}" stroke="${i % 2 ? "#ff6ad0" : "#6ae6ff"}" stroke-width="1.6" opacity="0.85"/>`;
-    }
-    s += `<path d="M${n(cx - R)} ${n(dy)}A${n(R)} ${n(R * 0.85)} 0 0 1 ${n(cx + R)} ${n(dy)}Q${n(cx)} ${n(dy + R * 0.3)} ${n(cx - R)} ${n(dy)}Z" fill="${radial(cx, dy - R * 0.4, R * 1.2, [[0, "#ffe0ff", 1], [0.5, "#ff6ad0", 0.95], [1, "#8a2aff", 0.9]])}"/>`;
-  } else {
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(0, y, 0, y + h, [[0, "#04121e", 1], [1, "#1a0a30", 1]])}"/>`;
-    for (let i = 0; i < 18; i++) s += `<circle cx="${n(x + r() * w)}" cy="${n(y + r() * h)}" r="0.7" fill="#ffffff" opacity="0.8"/>`;
-    const py = y + h * 0.4;
-    const R = w * 0.3;
-    s += `<path d="M${n(cx - R * 1.7)} ${n(py)}A${n(R * 1.7)} ${n(R * 0.45)} -15 0 1 ${n(cx + R * 1.7)} ${n(py)}" stroke="#ffb347" stroke-width="2.4" opacity="0.8"/>`;
-    s += `<circle cx="${n(cx)}" cy="${n(py)}" r="${n(R)}" fill="${radial(cx - R * 0.4, py - R * 0.4, R * 1.6, [[0, "#6affd8", 1], [0.6, "#2a7aff", 1], [1, "#2a0a6a", 1]])}"/>`;
-    s += `<path d="M${n(cx - R * 1.7)} ${n(py)}A${n(R * 1.7)} ${n(R * 0.45)} -15 0 0 ${n(cx + R * 1.7)} ${n(py)}" stroke="#ffb347" stroke-width="2.4"/>`;
-  }
-  // Made-up letters along its foot, and scan lines over it.
-  s += `<rect x="${n(x)}" y="${n(y + h - 26)}" width="${n(w)}" height="26" fill="#ff3fa0" opacity="0.9"/>` + glyphs(x + 6, y + h - 20, w - 12, 2, "#140a28", r);
-  return s + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${pattern(4, 3, `<rect width="4" height="1" fill="#000" opacity="0.22"/>`)}"/>`;
-}
-
-/** Made-up letters: rows of short bars, like a line of writing nobody can read. */
-function glyphs(x: number, y: number, w: number, rows: number, color: string, r: () => number): string {
-  let s = "";
-  for (let row = 0; row < rows; row++)
-    for (let gx = x; gx < x + w - 3; ) {
-      const gw = 2 + r() * 5;
-      if (r() < 0.85) s += `<rect x="${n(gx)}" y="${n(y + row * 7)}" width="${n(Math.min(gw, x + w - gx))}" height="4" fill="${color}" opacity="0.9"/>`;
-      gx += gw + 1.5;
-    }
-  return s;
-}
-
-/** A great screen on a tower's face: a hex net, a target, lines of letters or a sound wave, in two colours. */
-function screen(kind: number, x: number, y: number, w: number, h: number, a: string, b: string, r: () => number): string {
-  let s = `<rect x="${n(x - 4)}" y="${n(y - 4)}" width="${n(w + 8)}" height="${n(h + 8)}" fill="${a}" opacity="0.14"/>`;
-  s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${lin(x, y, x + w, y + h, [[0, "#140a28", 1], [1, "#2a0c3a", 1]])}"/>`;
-  if (kind === 0) {
-    const cell = Math.max(10, w / 5);
-    const hexes = pattern(cell * 1.5, cell * 0.866, `<path d="M${n(cell * 0.25)} 0H${n(cell * 0.75)}L${n(cell)} ${n(cell * 0.433)}L${n(cell * 0.75)} ${n(cell * 0.866)}H${n(cell * 0.25)}L0 ${n(cell * 0.433)}Z" stroke="${a}" stroke-width="1.4" fill="none"/>`);
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hexes}" opacity="0.85"/>`;
-    s += `<rect x="${n(x)}" y="${n(y + h * 0.55)}" width="${n(w)}" height="${n(h * 0.45)}" fill="${lin(0, y + h * 0.55, 0, y + h, [[0, b, 0], [1, b, 0.8]])}"/>`;
-  } else if (kind === 1) {
-    const cx = x + w / 2;
-    const cy = y + h * 0.42;
-    const R = Math.min(w, h) * 0.38;
-    for (let i = 0; i < 4; i++) s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * (1 - i * 0.22))}" stroke="${i % 2 ? b : a}" stroke-width="${n(R * 0.1)}"/>`;
-    s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(R * 0.18)}" fill="${b}"/>`;
-    s += glyphs(x + 6, y + h * 0.78, w - 12, 2, "#ffffff", r);
-  } else if (kind === 2) {
-    s += `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h * 0.3)}" fill="${a}" opacity="0.9"/>`;
-    s += glyphs(x + 6, y + 8, w - 12, 2, "#140a28", r);
-    s += glyphs(x + 6, y + h * 0.38, w - 12, Math.max(2, Math.floor((h * 0.55) / 7)), b, r);
-  } else {
-    const bars = 12;
-    for (let i = 0; i < bars; i++) {
-      const bh = h * (0.15 + r() * 0.7);
-      s += `<rect x="${n(x + 4 + (i * (w - 8)) / bars)}" y="${n(y + h - 6 - bh)}" width="${n((w - 8) / bars - 2)}" height="${n(bh)}" fill="${lin(0, y + h - bh, 0, y + h, [[0, a, 1], [1, b, 1]])}"/>`;
-    }
-  }
-  // Scan lines over it.
-  return s + `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${pattern(4, 3, `<rect width="4" height="1" fill="#000" opacity="0.25"/>`)}"/>`;
-}
-
-/** The tower with the ring of light, standing at x from `top` (its aerial's tip) to `base`. */
-function ringTower(c: Ctx, x: number, top: number, base: number, k: (typeof CITY)[DayPart]): string {
-  const on = signsOn(c.part);
-  const sw = 50;
-  const drum = top + 58;
-  const ringY = drum + 18;
-  const shaftTop = drum + 62;
-  const metal = (x0: number, x1: number) => lin(x0, 0, x1, 0, [[0, toHex(mix(hex(k.mid), hex(k.edge), 0.45)), 1], [0.45, k.mid, 1], [1, toHex(mix(hex(k.mid), hex("#000000"), 0.4)), 1]]);
-  const ringColor = on ? "#2ee6f6" : "#b8c6d8";
-  let s = "";
-  // Aerial and dome.
-  s += `<rect x="${n(x - 1)}" y="${n(top)}" width="2" height="${n(drum - top - 14)}" fill="${metal(x - 1, x + 1)}"/>`;
-  s += beacon(c, `<circle cx="${n(x)}" cy="${n(top + 2)}" r="2.4" fill="#ff3a4a"/><circle cx="${n(x)}" cy="${n(top + 2)}" r="7" fill="#ff3a4a" opacity="0.25"/>`, 1.6, 0);
-  s += `<path d="M${n(x - 18)} ${n(drum)}Q${n(x - 17)} ${n(drum - 22)} ${n(x)} ${n(drum - 24)}Q${n(x + 17)} ${n(drum - 22)} ${n(x + 18)} ${n(drum)}Z" fill="${metal(x - 18, x + 18)}"/>`;
-  // The back of the ring, the drum, the front of the ring.
-  const ring = (front: boolean) => {
-    const d = front ? `M${n(x - 52)} ${n(ringY)}A52 13 0 0 0 ${n(x + 52)} ${n(ringY)}` : `M${n(x - 52)} ${n(ringY)}A52 13 0 0 1 ${n(x + 52)} ${n(ringY)}`;
-    return `<path d="${d}" stroke="${ringColor}" stroke-width="12" opacity="${on ? 0.18 : 0.1}"/><path d="${d}" stroke="${ringColor}" stroke-width="4" opacity="${on ? 0.95 : 0.7}"/><path d="${d}" stroke="#ffffff" stroke-width="1.2" opacity="${on ? 0.9 : 0.4}"/>`;
-  };
-  s += `<g${on ? c.p.light : ""}>${ring(false)}</g>`;
-  s += `<rect x="${n(x - 22)}" y="${n(drum)}" width="44" height="40" rx="4" fill="${metal(x - 22, x + 22)}"/>`;
-  if (on) s += `<g${c.p.light}>${[8, 16, 24, 32].map((dy) => `<rect x="${n(x - 18)}" y="${n(drum + dy)}" width="36" height="2" fill="#bfe8ff" opacity="0.7"/>`).join("")}</g>`;
-  s += `<g${on ? c.p.light : ""}>${ring(true)}</g>`;
-  // The neck and the shoulders, then the shaft to the ground.
-  s += `<path d="M${n(x - 12)} ${n(drum + 40)}L${n(x - 14)} ${n(shaftTop - 10)}H${n(x + 14)}L${n(x + 12)} ${n(drum + 40)}Z" fill="${metal(x - 14, x + 14)}"/>`;
-  s += `<path d="M${n(x - sw / 2 - 6)} ${n(shaftTop)}L${n(x - 14)} ${n(shaftTop - 12)}H${n(x + 14)}L${n(x + sw / 2 + 6)} ${n(shaftTop)}Z" fill="${metal(x - sw / 2, x + sw / 2)}"/>`;
-  s += `<rect x="${n(x - sw / 2)}" y="${n(shaftTop)}" width="${sw}" height="${n(base - shaftTop)}" fill="${metal(x - sw / 2, x + sw / 2)}"/>`;
-  s += `<path d="M${n(x - sw / 2 + 4)} ${n(base)}L${n(x + sw / 2 - 4)} ${n(shaftTop + 40)}V${n(shaftTop + 90)}L${n(x - sw / 2 + 4)} ${n(base - 0)}Z" fill="#ffffff" opacity="0.05"/>`;
-  let strips = "";
-  for (const dx of [-sw / 2 + 3, -8, 8, sw / 2 - 3]) strips += `<rect x="${n(x + dx - 0.7)}" y="${n(shaftTop + 4)}" width="1.4" height="${n(base - shaftTop - 4)}" fill="${on ? "#2ee6f6" : "#9aa8bc"}" opacity="${on ? 0.8 : 0.4}"/>`;
-  if (on) for (let y = shaftTop + 14; y < base - 10; y += 22) strips += `<rect x="${n(x - sw / 2 + 6)}" y="${n(y)}" width="${sw - 12}" height="2" fill="#ffd89a" opacity="${n3(0.25 + ((y * 7) % 5) / 10)}"/>`;
-  s += `<g${on ? c.p.light : ""}>${strips}</g>`;
-  if (on) s += beacon(c, `<circle cx="${n(x - sw / 2 - 4)}" cy="${n(shaftTop - 2)}" r="1.8" fill="#ff3a4a"/><circle cx="${n(x + sw / 2 + 4)}" cy="${n(shaftTop - 2)}" r="1.8" fill="#ff3a4a"/>`, 1.6, 0.8);
   return s;
 }
 
@@ -1427,7 +1082,7 @@ function courierGlow(up: boolean): Pix {
   return g;
 }
 
-/** The courier standing beside her bike, cup in hand, facing the street (side view, facing left). 16 x 44. */
+/** The courier standing at the counter, cup in hand, facing her car (side view, facing left). 16 x 44. */
 function courierStanding(): Pix {
   const g = new Pix(16, 44);
   g.rect(5, 30, 3, 11, NAVY[2]!).rect(8, 30, 3, 11, NAVY[1]!);
@@ -1462,68 +1117,254 @@ function courierStanding(): Pix {
   return g.outline(INK);
 }
 
-/** Her hover-bike, side on and facing left, `rider` on it or parked. 40 x 22 (the rider's head at the top). */
-function hoverBike(rider: boolean): Pix {
-  const b = new Pix(40, 22);
-  const y0 = 10;
-  // The hull: a long nose to the left, a fin at the back.
-  b.poly(
-    [
-      [1, y0 + 6],
-      [7, y0 + 3],
-      [20, y0 + 2],
-      [33, y0 + 1],
-      [38, y0 + 3],
-      [37, y0 + 8],
-      [26, y0 + 9],
-      [6, y0 + 9],
-    ],
-    (x, y) => (y === y0 + 6 ? HAIR[2]! : ramp(JACKET, 0.95 - (y - y0) / 10 - (x - 1) / 80, x, y)),
-  );
-  b.rect(22, y0, 11, 2, HAIR[2]!).rect(23, y0 - 1, 9, 1, HAIR[1]!);
-  b.line(8, y0 + 3, 6, y0 - 1, 1.2, STEEL[5]!).rect(4, y0 - 2, 4, 1, HAIR[2]!);
-  b.rect(34, y0 + 2, 3, 5, STEEL[3]!);
-  if (rider) {
-    // Her, leaning over the bars.
-    b.rect(18, y0 + 2, 6, 5, NAVY[2]!).rect(14, y0 + 6, 4, 3, HAIR[2]!);
-    b.poly(
-      [
-        [12, y0 - 2],
-        [16, y0 - 6],
-        [24, y0 - 6],
-        [25, y0 + 2],
-        [16, y0 + 2],
-      ],
-      (x, y) => ramp(JACKET, 0.9 - (y - y0 + 6) / 14, x, y),
-    );
-    b.taper(
-      [
-        [15, y0 - 4],
-        [9, y0 - 2],
-        [6, y0 - 2],
-      ],
-      2.6,
-      2.2,
-      JACKET[2]!,
-    );
-    b.ellipse(16, y0 - 9, 4.4, 4.2, (x, y) => ramp(PHAIR, 0.9 - (y - y0 + 13) / 10, x, y));
-    b.rect(11, y0 - 10, 4, 3, SKIN[3]!).set(12, y0 - 9, INK);
-    b.rect(13, y0 - 13, 7, 1, STEEL[5]!);
-    // The box for the orders on her back.
-    b.rect(22, y0 - 9, 9, 8, (x, y) => ramp(TEAL, 0.9 - (y - y0 + 9) / 12 - (x - 22) / 30, x, y)).rect(22, y0 - 9, 9, 1, TEAL[4]!);
-  }
-  return b.outline(INK);
+// ---- her flying car ---------------------------------------------------------------------------
+
+/** Her flying car's canvas in art pixels, facing left: it hovers over the road with its glow on the bottom row, and has room above it for the door swung up. */
+export const CYBERPUNK_CAR = [80, 52] as const;
+
+/** How far the scissor door is up (it swings up from its front corner): shut, halfway, all the way. */
+type Door = 0 | 1 | 2;
+/** Who is in the car: nobody, her climbing in (or out), her at the wheel. */
+type Seat = "empty" | "step" | "in";
+
+
+/** A point turned `deg` degrees about `c` (positive lifts what lies to its right). */
+function swing([x, y]: Pt, [cx, cy]: Pt, deg: number): Pt {
+  const a = (deg * Math.PI) / 180;
+  const dx = x - cx;
+  const dy = y - cy;
+  return [cx + dx * Math.cos(a) + dy * Math.sin(a), cy - dx * Math.sin(a) + dy * Math.cos(a)];
 }
 
-/** The bike's light: the lamp at its nose, the thruster at its tail and the glow it hovers on. */
-function hoverGlow(on: boolean): Pix {
-  const g = new Pix(40, 22);
-  g.rect(1, 15, 2, 2, on ? AMBER[5]! : AMBER[3]!);
-  g.rect(37, 12, 2, 4, CYAN[4]!).set(39, 13, CYAN[2]!).set(39, 14, CYAN[2]!);
-  for (let x = 5; x < 36; x++) {
-    g.set(x, 20, x % 2 ? CYAN[2]! : CYAN[3]!);
-    if (threshold(x, 21) < 0.5) g.set(x, 21, CYAN[1]!);
+// The car, side on: a long low nose, a canopy of dark glass under a black roof, a short deck and
+// a swept fin over the thruster. Where a car's wheels would be, two fans glow in their wells and
+// hold it up; a neon line runs along its flank.
+const HULL: Pt[] = [
+  [1, 38.6],
+  [1, 35.6],
+  [5, 33.4],
+  [15, 31.8],
+  [25.5, 30.8],
+  [66, 30.8],
+  [74.5, 31.2],
+  [79, 33.4],
+  [79.2, 38.6],
+  [76.4, 41.8],
+  [9, 42.2],
+  [3.4, 40.8],
+];
+const CABIN: Pt[] = [
+  [25, 31],
+  [33.4, 22.2],
+  [38.6, 20.4],
+  [54.4, 20.4],
+  [60.6, 22.6],
+  [67.4, 31],
+];
+const DOOR: Pt[] = [
+  [26.6, 31],
+  [33.8, 23.4],
+  [38.8, 22],
+  [51.6, 22],
+  [51.6, 41.8],
+  [28.4, 41.8],
+  [26.2, 38.2],
+];
+const DOOR_GLASS: Pt[] = [
+  [28.8, 30.6],
+  [34.8, 24.4],
+  [39.2, 23.4],
+  [49.8, 23.4],
+  [49.8, 30.6],
+];
+const QUARTER_GLASS: Pt[] = [
+  [53.6, 23.4],
+  [55.4, 23.4],
+  [60, 24.8],
+  [65, 30.6],
+  [53.6, 30.6],
+];
+const SCREEN: Pt[] = [
+  [25.8, 30.6],
+  [33.2, 22.8],
+  [34.4, 22.6],
+  [28, 30.6],
+];
+const FIN: Pt[] = [
+  [66.5, 31],
+  [72.5, 24.6],
+  [76.6, 24],
+  [78.6, 31.2],
+];
+/** The fans' wells, where a car's wheels would be. */
+const FANS = [17, 63] as const;
+const inWell = (x: number, y: number) => FANS.some((fx) => ((x + 0.5 - fx) / 8.4) ** 2 + ((y + 0.5 - 43) / 5.6) ** 2 <= 1);
+
+/** The paint at a point of the body (or the door, at the place it shuts into): lit along its top and its shoulder, a groove for the neon, a black skirt. */
+function paintwork(x: number, y: number, px: number, py: number): string {
+  if (y >= 40) return y < 41 ? HAIR[2]! : HAIR[1]!;
+  if (y >= 39) return HAIR[3]!;
+  if (y <= 31) return JACKET[4]!;
+  if (y === 33) return JACKET[4]!;
+  if (x < 5) return JACKET[2]!;
+  if (x > 76) return JACKET[1]!;
+  if (y <= 36) return JACKET[3]!;
+  if (y === 37) return threshold(px, py) < 0.5 ? JACKET[3]! : JACKET[2]!;
+  return JACKET[2]!;
+}
+
+/** Her at the wheel, seen through the door (facing left): `step` has her halfway in, a foot still out on the kerb. */
+function driver(g: Pix, step: boolean) {
+  const lift = step ? -2 : 0;
+  const back = step ? 3 : 0;
+  // Her legs, forward under the dash (or one out over the sill).
+  g.taper([[42 + back, 39 + lift], [33, 38.6], [30.5, 41.6]], 4, 3.2, NAVY[1]!);
+  if (step) {
+    g.taper([[46, 37], [50, 40.5], [49.5, 45]], 4, 3.2, NAVY[2]!);
+    g.rect(47, 44.5, 5, 2.5, HAIR[2]!);
   }
+  // The jacket, puffed, with its stripe; the far arm out to the yoke.
+  g.taper([[40 + back, 32 + lift], [35.5, 35 + lift], [31.5, 33]], 3, 2.6, JACKET[1]!);
+  g.poly(
+    [
+      [37.5 + back, 41 + lift],
+      [37.5 + back, 33 + lift],
+      [40 + back, 30.6 + lift],
+      [45 + back, 30.6 + lift],
+      [47.2 + back, 33 + lift],
+      [47.2 + back, 41 + lift],
+    ],
+    (x, y) => ((y - 30 - lift) % 4 === 3 ? JACKET[1]! : ramp(JACKET, 0.98 - (y - 30 - lift) / 16 - (x - 37 - back) / 34, x, y)),
+  );
+  g.rect(38 + back, 37 + lift, 9, 1.5, SHIRT[2]!);
+  // The near arm, on the yoke too (or up on the door frame as she ducks in).
+  if (step) g.taper([[45, 31], [49, 27], [51, 23.6]], 3, 2.6, JACKET[3]!).ellipse(51, 23.6, 1.3, 1.3, SKIN[3]!);
+  else g.taper([[42, 32.4], [37, 36], [32.4, 34]], 3, 2.6, JACKET[3]!);
+  g.ellipse(31.6, 33.4, 1.3, 1.3, SKIN[3]!);
+  // Neck, her pink bob, the headphones; her face to the windscreen.
+  const [hx, hy] = [41.5 + back * 0.6, 26.8 + lift];
+  g.rect(hx - 1.5, hy + 4, 3, 2.4, SKIN[2]!);
+  g.ellipse(hx, hy, 5, 5.2, (x, y) => ramp(PHAIR, 0.95 - (y - hy + 5) / 13 - (x - hx + 5) / 24, x, y));
+  g.rect(hx - 5, hy, 3, 4, SKIN[3]!).set(Math.round(hx - 5), Math.round(hy + 1), INK).set(Math.round(hx - 6), Math.round(hy + 3), SKIN[2]!);
+  g.rect(hx - 4, hy - 5, 9, 1, STEEL[5]!).rect(hx - 1, hy - 1, 3, 4, STEEL[3]!);
+}
+
+/** The cabin with the door away: its dark inside, the far door and window, the seat, the dash and the yoke. */
+function cabinInside(g: Pix) {
+  g.poly(DOOR, (x, y) => (y < 31 ? ramp(GLASS, 0.3 + (y - 21) / 60, x, y) : ramp(HAIR, 0.5 - (y - 31) / 24, x, y)));
+  g.rect(28, 31, 24, 1, HAIR[3]!);
+  // The seat, in her teal, its headrest up behind her.
+  g.poly(
+    [
+      [44.5, 41.8],
+      [44.6, 29],
+      [46.6, 25.8],
+      [50.6, 25.4],
+      [51, 41.8],
+    ],
+    (x, y) => ramp(TEAL, 0.85 - (y - 25) / 26 - (x - 44) / 20, x, y),
+  );
+  g.rect(46, 23.4, 4, 3.6, (x) => TEAL[x < 48 ? 3 : 2]!);
+  g.rect(45, 40, 6, 1.8, TEAL[1]!);
+  // The dash and the yoke.
+  g.poly(
+    [
+      [27, 33.4],
+      [34, 31.2],
+      [34.6, 35],
+      [29.4, 38.6],
+    ],
+    (x, y) => ramp(HAIR, 0.7 - (y - 31) / 12, x, y),
+  );
+  g.line(33.4, 35, 31.6, 32.4, 1.2, STEEL[4]!);
+  g.rect(30.6, 31.2, 2, 3, STEEL[6]!);
+}
+
+/**
+ * Her car, side on and facing left, with the door shut, halfway up or all the way up, and
+ * nobody in it, her stepping in, or her at the wheel. Its lamps, the neon along its flank and the
+ * fans it hovers on are `carLights`. On the canvas `CYBERPUNK_CAR`; the kerb is row 42.
+ */
+function flyingCar(door: Door, seat: Seat): Pix {
+  const [W, H] = CYBERPUNK_CAR;
+  const g = new Pix(W, H);
+  // The body, the wells cut into it (dark up inside, where the fans glow).
+  g.poly(HULL, (x, y) => (inWell(x, y) ? (y < 40 ? HAIR[1]! : HAIR[0]!) : paintwork(x, y, x, y)));
+  // A black grille at the nose and the lamp's lens; the fin; the thruster's nozzle.
+  g.rect(1, 36.6, 3, 2.4, HAIR[1]!).rect(1.6, 34.4, 6, 1, SHIRT[3]!);
+  g.poly(FIN, (x, y) => (y <= 25 ? STEEL[5]! : ramp(HAIR, 0.8 - (y - 24) / 9 - (x - 67) / 30, x, y)));
+  g.ellipse(78, 36.4, 1.7, 2.3, STEEL[5]!).ellipse(78.2, 36.4, 0.9, 1.3, HAIR[0]!);
+  // The fans' housings, chrome rims round the light.
+  for (const fx of FANS) g.ellipse(fx, 42.6, 7.8, 2.4, (_x, y) => (y < 42 ? STEEL[6]! : y > 43 ? STEEL[2]! : STEEL[4]!));
+  // The cabin: a black roof and pillars over dark glass.
+  g.poly(CABIN, (x, y) => (y <= 20 ? STEEL[5]! : ramp(HAIR, 0.62 - (y - 20) / 22 - (x - 25) / 200, x, y)));
+  const rider = new Pix(W, H);
+  if (seat !== "empty") driver(rider, seat === "step");
+  const glass = (x: number, y: number) => {
+    const her = rider.get(x, y);
+    const streak = (x + y * 0.8) % 21;
+    const base = streak < 1.6 ? COOL[3]! : streak < 2.6 ? GLASS[6]! : ramp(GLASS, 0.62 - (y - 22) / 26 + (x - 27) / 180, x, y);
+    return her ? toHex(mix(hex(her), hex(base), 0.42)) : base;
+  };
+  g.poly(SCREEN, glass);
+  g.poly(QUARTER_GLASS, glass);
+  if (door === 0) {
+    g.poly(DOOR_GLASS, glass);
+    // The door's seams, its flush handle.
+    g.line(26.6, 38.4, 28.6, 41.4, 1, JACKET[1]!);
+    g.rect(51.2, 31.4, 1, 7.6, JACKET[1]!);
+    g.rect(44, 34.6, 4, 1, JACKET[1]!).rect(44, 35.6, 4, 1, JACKET[4]!);
+  } else {
+    cabinInside(g);
+    if (seat !== "empty") g.stamp(rider, 0, 0);
+    // The door, swung up from its front corner: painted as it is where it shuts, its window dark glass.
+    const deg = DOOR_DEG[door];
+    g.poly(
+      DOOR.map((pt) => swing(pt, HINGE, deg)),
+      (x, y) => {
+        const [ox, oy] = swing([x + 0.5, y + 0.5], HINGE, -deg);
+        return oy < 31.4 ? HAIR[2]! : paintwork(Math.floor(ox), Math.floor(oy), x, y);
+      },
+    );
+    g.poly(
+      DOOR_GLASS.map((pt) => swing(pt, HINGE, deg)),
+      (x, y) => ((x + y) % 9 < 1.2 ? COOL[3]! : ramp(GLASS, 0.5 + (y - 10) / 80, x, y)),
+    );
+  }
+  // A short aerial off the back of the roof.
+  g.line(54, 20, 57, 15.2, 1, STEEL[3]!);
+  // Her courier's mark on the back quarter: three stripes swept back.
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) g.set(57 + i * 3 + Math.floor(k * 0.75), 37 - k, JACKET[1]!);
+  return g.outline(INK);
+}
+
+/** Where the door hangs from (`HINGE`) and how far it's turned, by `Door`. */
+const HINGE: Pt = [28, 35];
+const DOOR_DEG = [0, 36, 72] as const;
+
+/**
+ * The car's light: the headlamp and the tail lamps, the neon along its flank, the fans it hovers
+ * on and the core of its thruster. `power` 1 is the lift (the fans roaring), 2 the flight; after
+ * dark (`on`) everything burns bright and a strip glows under its belly. `flicker` dims the fans
+ * a little, for their second picture.
+ */
+function carLights(on: boolean, power: 0 | 1 | 2, flicker: boolean): Pix {
+  const [W, H] = CYBERPUNK_CAR;
+  const g = new Pix(W, H);
+  g.rect(1.6, 34.4, 5, 1, on ? "#fff4d8" : AMBER[4]!).set(1, 35, on ? AMBER[4]! : null);
+  g.rect(76.4, 32.4, 2.6, 1, on || power ? RED[4]! : RED[3]!).set(75, 24, RED[on ? 4 : 3]!);
+  g.rect(77.6, 35.6, 1, 2, CYAN[power ? 5 : 4]!);
+  // The neon along her flank: bright after dark, pale by day.
+  for (let x = 6; x < 77; x++) if (!inWell(x, 39)) g.set(x, 39, on ? (x % 9 ? CYAN[4]! : CYAN[5]!) : COOL[2]!);
+  // The fans: a disc of light in each well and the glow they push down onto the road.
+  for (const fx of FANS) {
+    g.ellipse(fx, 42.6, 6.6, 1.3, (x) => (Math.abs(x + 0.5 - fx) < 2.5 ? CYAN[5]! : CYAN[4]!));
+    const reach = power ? 8 : flicker ? 5 : 6;
+    for (let d = 1; d <= reach; d++)
+      for (let x = Math.round(fx - 6 + d * 0.5); x <= fx + 6 - d * 0.5; x++)
+        if (threshold(x, 43 + d) < (power ? 1.15 : 1) - d / (reach + 1)) g.set(x, 43 + d, d < 2 ? CYAN[4]! : CYAN[d < 4 ? 3 : 2]!);
+  }
+  if (on) for (let x = 27; x < 53; x++) if (x % 2 || power) g.set(x, 43, CYAN[2]!);
   return g;
 }
 
@@ -1776,8 +1617,8 @@ export function cyberpunkRail(p: Paint, height: number): string {
     for (let x = s0 + 7; x < s0 + 25; x += 4) stall.rect(x, y - 3, 3, 3, (xx) => (xx === x ? CREAM[3]! : CREAM[2]!)).rect(x, y - 2, 3, 1, RED[2]!);
   }
   stall.rect(s1 - 26, awning + 15, 18, 12, STEEL[1]!).rect(s1 - 27, awning + 14, 20, 1, WOOD[4]!);
-  stall.rect(86, counter - 4, 20, 4, STEEL[2]!);
-  stall.rect(88, counter - 14, 16, 10, (x, y) => ramp(STEEL, 0.85 - (x - 88) / 20 - (y - counter + 14) / 30, x, y)).rect(87, counter - 14, 18, 1, STEEL[7]!);
+  stall.rect(76, counter - 4, 20, 4, STEEL[2]!);
+  stall.rect(78, counter - 14, 16, 10, (x, y) => ramp(STEEL, 0.85 - (x - 78) / 20 - (y - counter + 14) / 30, x, y)).rect(77, counter - 14, 18, 1, STEEL[7]!);
   stall.rect(s0, counter, s1 - s0, 3, (_x, y) => (y === counter ? WOOD[4]! : WOOD[3]!));
   stall.rect(s0 + 2, counter + 3, s1 - s0 - 4, gy - counter - 3, (x, y) => (x % 5 === 0 ? WOOD[1]! : ramp(WOOD, 0.55 - (y - counter) / 40, x, y)));
   const stool = (x: number) => {
@@ -1845,23 +1686,23 @@ export function cyberpunkRail(p: Paint, height: number): string {
     if (c.animated)
       for (let i = 0; i < 3; i++) {
         const puff = new Pix(4, 3).rect(1, 0, 2, 1, STEAM[2]!).rect(0, 1, 4, 1, STEAM[1]!).rect(1, 2, 2, 1, STEAM[0]!);
-        s += drift(c, out(c, puff, 92 + i * 4, counter - 17), (i - 1) * 4 * c.u, -22 * c.u, 3.2, i * 1.07, "smoke");
+        s += drift(c, out(c, puff, 82 + i * 4, counter - 17), (i - 1) * 4 * c.u, -22 * c.u, 3.2, i * 1.07, "smoke");
       }
   }
   if (eating) {
-    s += `<g${c.p.actor("courier", [50 * c.u, (gy - 30) * c.u])}>${frames(c, [courierEating(false), courierEating(true)], 39, gy - 52, 1.8, 0.3, "lamp")}${on ? `<g${c.p.light}>${frames(c, [courierGlow(false), courierGlow(true)], 39, gy - 52, 1.8, 0.3, false)}</g>` : ""}</g>`;
+    s += `<g${c.p.actor("courier", [104 * c.u, (gy - 30) * c.u])}>${frames(c, [courierEating(false), courierEating(true)], 93, gy - 52, 1.8, 0.3, "lamp")}${on ? `<g${c.p.light}>${frames(c, [courierGlow(false), courierGlow(true)], 93, gy - 52, 1.8, 0.3, false)}</g>` : ""}</g>`;
   }
   if (!late) {
-    // Her bike, hovering at the kerb (bobbing a pixel), and her beside it in the morning or on it at golden hour.
-    const riding = part === "golden";
-    const bx = 2;
-    const by = gy - 24;
-    const bike = [hoverBike(riding), hoverBike(riding)];
-    const glowB = hoverGlow(on);
-    const bob = (dy: number) => (px2: Pix) => new Pix(px2.w, px2.h + 1).stamp(px2, 0, dy);
-    const body = frames(c, bike.map(bob(0)).map((b, i) => (i ? bob(1)(bike[1]!) : b)), bx, by, 1.4) + frames(c, [bob(0)(glowB), bob(1)(glowB)], bx, by, 1.4, 0, false);
-    s += `<g${c.p.actor(riding ? "courier" : "bike", [(bx + 20) * c.u, (by + 12) * c.u])}>${body}</g>`;
-    if (part === "morning") s += `<g${c.p.actor("courier", [52 * c.u, (gy - 22) * c.u])}>${out(c, courierStanding(), 44, gy - 44)}</g>`;
+    // Her car, hovering over the road at the kerb: shut while she eats, or stands at the counter
+    // with her coffee; at golden hour its door is up and she's at the wheel. Marked (unseen), so
+    // the desktop knows exactly where it stands when it flies. (No sign colours it: the ride's
+    // pictures, drawn without them, take its place without a jump.)
+    const [cw, ch] = CYBERPUNK_CAR;
+    const [cx, cy] = [-1, RH - ch];
+    const golden = part === "golden";
+    s += `<g${c.p.actor("car", [(cx + 40) * c.u, (cy + 34) * c.u])}>${hovering({ ...c, lights: [] }, golden ? 2 : 0, golden ? "in" : "empty", 0, cx, cy)}</g>`;
+    s += `<rect data-mark="car" x="${cx * c.u}" y="${cy * c.u}" width="${cw * c.u}" height="${ch * c.u}" fill="none"/>`;
+    if (part === "morning") s += `<g${c.p.actor("courier", [104 * c.u, (gy - 22) * c.u])}>${out(c, courierStanding(), 96, gy - 44)}</g>`;
   }
   // The robot cat: on the awning by day, on an air conditioner after dark, asleep in the small hours.
   const catPose = late ? "sleep" : "sit";
@@ -1900,45 +1741,105 @@ export function cyberpunkRail(p: Paint, height: number): string {
   // Her order box, on the sidewalk by her stool while she eats: drawn last, in front of the counter,
   // and its own piece, so it can be snatched. The thief slips out of the building's door (marked,
   // unseen, so the desktop knows where it is).
-  if (eating) s += `<g${c.p.actor("bag", [65 * c.u, gy * c.u])}>${lamplit(c, orderBox(new Pix(W, RH), 60, gy - 9))}</g>`;
+  if (eating) s += `<g${c.p.actor("bag", [116 * c.u, gy * c.u])}>${lamplit(c, orderBox(new Pix(W, RH), 111, gy - 9))}</g>`;
   s += `<rect data-mark="door" x="${(fx + 8) * c.u}" y="${(gy - 26) * c.u}" width="${14 * c.u}" height="${26 * c.u}" fill="none"/>`;
   return s;
 }
 
-// ---- the courier's ride over the page (the desktop flies it when she's tapped) ----------------
+// ---- her ride over the page (the desktop plays it when she or her car is tapped) ---------------
 
-/** Where the rider sits in `cyberpunkFlyer`'s drawing (units), and its size. */
-export const CYBERPUNK_FLYER = { width: 104, height: 52, x: 62, y: 24 } as const;
+/** Her car hovering, a pixel up and down, its lights with it (lit like the cast under the stall's lamps). */
+function hovering(c: Ctx, door: Door, seat: Seat, power: 0 | 1 | 2, ox = 0, oy = 0): string {
+  const on = signsOn(c.part);
+  const body = flyingCar(door, seat);
+  const lights = carLights(on, power, false);
+  const raise = (px: Pix) => new Pix(px.w, px.h).stamp(px, 0, -1);
+  const period = power ? 0.32 : 1.4;
+  return frames(c, [body, raise(body)], ox, oy, period, 0, "lamp") + frames(c, [lights, raise(carLights(on, power, true))], ox, oy, period, 0, false);
+}
 
-/** The courier on her hover-bike, facing right, the thruster flickering; its boost (`.kd-fire`) waits for the desktop to show it. */
-export function cyberpunkFlyer(p: Paint): string {
-  const c = ctx(p, 83);
-  const W = 52;
-  const H = 26;
-  const ox = 10;
-  const oy = 2;
-  const mirror = (px: Pix) => new Pix(px.w, px.h).stamp(px, 0, 0, true);
-  let s = out(c, mirror(hoverBike(true)), ox, oy);
-  const lights = mirror(hoverGlow(signsOn(c.part)));
-  const dim = new Pix(lights.w, lights.h).stamp(lights, 0, 0);
-  dim.map((col) => (col === CYAN[4]! ? CYAN[2]! : col));
-  s += frames(c, [lights, dim], ox, oy, 0.16, 0, false);
-  // The boost: a long flame of light out of the thruster, and streaks behind.
-  const boost = new Pix(W, H);
-  for (let x = 0; x < 10; x++) {
-    boost.set(x, oy + 13, x < 4 ? CYAN[2]! : CYAN[4]!).set(x, oy + 14, x < 3 ? CYAN[1]! : x < 7 ? CYAN[3]! : CYAN[5]!);
-    if (x > 4) boost.set(x, oy + 12, CYAN[3]!).set(x, oy + 15, CYAN[3]!);
-  }
+/** The car in flight with her at the wheel: the thruster burning, flickering; its boost (`.kd-fire`) waits for the desktop. */
+function inFlight(c: Ctx): string {
+  const [W, H] = CYBERPUNK_CAR;
+  let s = lamplit(c, flyingCar(0, "in")) + glow(c, carLights(signsOn(c.part), 2, false));
+  const flame = (len: number) => {
+    const g = new Pix(W + 40, H);
+    for (let x = 0; x < len; x++) {
+      const t = x / len;
+      g.set(79 + x, 37, t < 0.5 ? CYAN[5]! : CYAN[4]!);
+      if (t < 0.7) g.set(79 + x, 36, CYAN[3]!).set(79 + x, 38, CYAN[3]!);
+      if (t < 0.35) g.set(79 + x, 35, CYAN[2]!).set(79 + x, 39, CYAN[2]!);
+    }
+    return g;
+  };
+  s += frames(c, [flame(7), flame(10)], 0, 0, 0.16, 0, false);
+  // The boost: a long tongue of light, and the air streaking past behind.
+  const boost = flame(26);
   for (const [x, y, w] of [
-    [0, 8, 7],
-    [3, 19, 6],
-    [1, 4, 4],
+    [82, 30, 12],
+    [88, 42, 10],
+    [84, 25, 7],
+    [92, 35, 8],
   ] as const)
     boost.rect(x, y, w, 1, COOL[3]!);
   s += `<g class="kd-fire" opacity="0">${glow(c, boost)}</g>`;
   return s;
 }
 
+/** The pictures of her ride, and their sizes in art pixels: all face left, and the car's share its canvas (`CYBERPUNK_CAR`). */
+export const CYBERPUNK_RIDE = {
+  parked: CYBERPUNK_CAR,
+  opening: CYBERPUNK_CAR,
+  open: CYBERPUNK_CAR,
+  step: CYBERPUNK_CAR,
+  seated: CYBERPUNK_CAR,
+  closing: CYBERPUNK_CAR,
+  ready: CYBERPUNK_CAR,
+  fly: CYBERPUNK_CAR,
+  walk: [24, 46],
+  stand: [24, 46],
+} as const;
+export type RidePiece = keyof typeof CYBERPUNK_RIDE;
+
+/**
+ * One picture of her ride, facing left (the desktop turns the flight round): her car parked and
+ * shut, its door halfway and all the way up, her climbing in, at the wheel with the door up,
+ * the door coming down, shut with the fans roaring for the lift, and in flight; her walking to
+ * it and standing by it. Lit like the cast under the stall's lamps.
+ */
+export function cyberpunkRide(p: Paint, piece: RidePiece): string {
+  const c = ctx(p, 67);
+  switch (piece) {
+    case "parked":
+      return hovering(c, 0, "empty", 0);
+    case "opening":
+      return hovering(c, 1, "empty", 0);
+    case "open":
+      return hovering(c, 2, "empty", 0);
+    case "step":
+      return hovering(c, 2, "step", 0);
+    case "seated":
+      return hovering(c, 2, "in", 0);
+    case "closing":
+      return hovering(c, 1, "in", 0);
+    case "ready":
+      return hovering(c, 0, "in", 1);
+    case "fly":
+      return inFlight(c);
+    case "walk":
+      return frames(
+        c,
+        WALK.map((pose) => runner("courier", pose)),
+        0,
+        0,
+        0.36,
+        0,
+        "lamp",
+      );
+    case "stand":
+      return lamplit(c, runner("courier", STAND));
+  }
+}
 
 // ---- the bag snatch (the desktop plays it when the courier at the counter is tapped) -----------
 
@@ -1970,6 +1871,8 @@ const WALK: Pose[] = [
   { bob: 0, lean: 0, near: [[13, 36], [15, 43]], far: [[10, 36], [8, 43]], nearArm: [[10, 22], [8, 27]], farArm: [[14, 22], [15, 27]] },
   { bob: -1, lean: 0, near: [[13, 35], [14, 40]], far: [[11, 36], [11, 43]], nearArm: [[11, 23], [11, 28]], farArm: [[12, 23], [12, 28]] },
 ];
+/** Standing, feet together, arms at the sides. */
+const STAND: Pose = { bob: 0, lean: 0, near: [[12, 36], [11, 43]], far: [[12, 36], [13, 43]], nearArm: [[12, 23], [12, 28]], farArm: [[11, 23], [10, 28]] };
 /** Standing, feet apart, both hands up over the head. */
 const CHEER: Pose = { bob: 0, lean: 0, near: [[13, 36], [15, 43]], far: [[10, 36], [8, 43]], nearArm: [[15, 9], [15, 1]], farArm: [[7, 9], [8, 1]] };
 

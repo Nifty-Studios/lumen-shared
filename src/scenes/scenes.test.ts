@@ -3,13 +3,13 @@ import { computeSky, themeFor } from "../ambient";
 import {
   dayPart,
   SCENES,
+  SCENE_CAR,
   sceneBackdrop,
   sceneChase,
   sceneCorner,
   sceneCrest,
   sceneFloor,
   sceneFlyer,
-  sceneFlyerBox,
   sceneHasPanel,
   sceneHasView,
   sceneHasWeather,
@@ -20,6 +20,7 @@ import {
   scenePerch,
   sceneRail,
   sceneRailWidth,
+  sceneRide,
   sceneView,
   sceneWeather,
   seasonAt,
@@ -82,7 +83,7 @@ describe("scenes", () => {
   it("turns pictures exactly: every picture's share of its round is whole hundredths of a second", () => {
     let loops = 0;
     for (const look of [at("day", "clear", true), at("night", "rain", true)])
-      for (const art of [...drawings(look), ...Object.values(sceneChase("cyberpunk", look)!)])
+      for (const art of [...drawings(look), ...Object.values(sceneChase("cyberpunk", look)!), ...Object.values(sceneRide("cyberpunk", look)!)])
         for (const m of art.svg.matchAll(/class="lm-px-f([234])" style="animation-delay:-?[\d.]+s;animation-duration:([\d.]+)s"/g)) {
           const share = (Number(m[2]) * 100) / Number(m[1]);
           expect(Math.abs(share - Math.round(share))).toBeLessThan(1e-6);
@@ -224,13 +225,17 @@ describe("scenes", () => {
     const rails = new Map<string, string>();
     for (const [time, part] of Object.entries(parts) as [Time, string][]) rails.set(part, sceneRail("cyberpunk", at(time, "clear", true), 900).svg);
     expect(new Set(rails.values()).size).toBe(5);
-    // The cook works from morning until night; in the small hours the stall is shut and the courier gone.
+    // The cook works from morning until night; in the small hours the stall is shut, the courier and her car gone.
     for (const part of ["morning", "afternoon", "golden", "night"]) expect(rails.get(part)).toMatch(/data-actor="cook"/);
-    expect(rails.get("midnight")).not.toMatch(/data-actor="(cook|courier|bike)"/);
-    // She stands by her bike in the morning and rides it at golden hour.
-    expect(rails.get("morning")).toMatch(/data-actor="bike"/);
-    expect(rails.get("golden")).toMatch(/data-actor="courier"/);
-    expect(rails.get("golden")).not.toMatch(/data-actor="bike"/);
+    expect(rails.get("midnight")).not.toMatch(/data-actor="(cook|courier|car)"|data-mark="car"/);
+    // Her car waits at the kerb, marked so the desktop knows where it stands; she stands by it in
+    // the morning, eats at the counter in the afternoon and at night, and is at its wheel at golden hour.
+    for (const part of ["morning", "afternoon", "golden", "night"]) {
+      expect(rails.get(part)).toMatch(/data-actor="car"/);
+      expect(rails.get(part)).toMatch(/data-mark="car" x="[\d.-]+" y="[\d.-]+" width="160" height="104"/);
+    }
+    for (const part of ["morning", "afternoon", "night"]) expect(rails.get(part)).toMatch(/data-actor="courier"/);
+    expect(rails.get("golden")).not.toMatch(/data-actor="courier"/);
     // The robot cat and the drone are out at every hour (asleep and docked in the small hours).
     for (const svg of rails.values()) {
       expect(svg).toMatch(/data-actor="cat"/);
@@ -279,10 +284,38 @@ describe("scenes", () => {
       expect(Number(m[1])).toBe(0);
       expect(Number(m[2])).toBeGreaterThan(0);
     }
-    // The courier's ride over the page, with its boost waiting for the desktop.
-    expect(sceneFlyer("cyberpunk", at("golden", "clear", true))!.svg).toMatch(/kd-fire/);
-    expect(sceneFlyerBox("cyberpunk")).not.toEqual(sceneFlyerBox("medieval"));
+    // Her ride: the car's pictures share one canvas (the size of its mark) and everyone stands on
+    // the bottom middle; the flight's boost waits for the desktop. The dragon is the only flyer.
+    for (const look of [at("dawn", "clear", true), at("golden", "clear", true), at("night", "rain", true), at("midnight", "snow", true, false)]) {
+      const ride = sceneRide("cyberpunk", look)!;
+      expect(Object.keys(ride).sort()).toEqual(["closing", "fly", "open", "opening", "parked", "ready", "seated", "stand", "step", "walk"]);
+      for (const [piece, sprite] of Object.entries(ride)) {
+        expect(sprite.foot).toEqual([sprite.width / 2, sprite.height]);
+        expect(balanced(sprite.svg)).toBe(true);
+        expect(sprite.svg).not.toMatch(/NaN|undefined|Infinity|data-actor|data-poke/);
+        if (piece !== "walk" && piece !== "stand") expect([sprite.width, sprite.height]).toEqual([SCENE_CAR.width, SCENE_CAR.height]);
+      }
+      expect(ride.fly.svg).toMatch(/class="kd-fire" opacity="0"/);
+    }
+    expect(sceneRide("cyberpunk", at("golden", "clear", true))!.walk.svg).toMatch(/lm-px-f/);
+    expect(sceneRide("cyberpunk", at("golden", "clear", true, false))!.walk.svg).not.toMatch(/lm-px/);
+    expect(sceneRide("medieval", at("golden", "clear", true))).toBeNull();
+    expect(sceneFlyer("cyberpunk", at("golden", "clear", true))).toBeNull();
+    expect(sceneFlyer("medieval", at("golden", "clear", true))!.svg).toMatch(/kd-fire/);
     expect(sceneFlyer("forest", at("golden", "clear", true))).toBeNull();
+    // The view's skyline is the same all day: only colours, lights and weather change. Every
+    // building (a shaded front standing on the shore) is where it was at noon, after dark too.
+    const skyline = (time: Time, weather: "clear" | "rain" | "snow") => {
+      const svg = sceneView("cyberpunk", at(time, weather, true), 1600, 880, 300)!.svg;
+      const fronts = [...svg.matchAll(/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" fill="url\(#/g)].map((m) => m.slice(1).map(Number));
+      const count = new Map<number, number>();
+      for (const [, y, , h] of fronts) count.set(Math.round(y! + h!), (count.get(Math.round(y! + h!)) ?? 0) + 1);
+      const shore = [...count].sort((a, b) => b[1] - a[1])[0]![0];
+      return fronts.filter(([, y, , h]) => Math.abs(y! + h! - shore) <= 3).map((f) => f.join(" "));
+    };
+    const noon = skyline("day", "clear");
+    expect(noon.length).toBeGreaterThan(60);
+    for (const [time, weather] of [["night", "clear"], ["golden", "clear"], ["day", "rain"], ["midnight", "snow"]] as const) expect(skyline(time, weather)).toEqual(noon);
   });
 
   it("knows the season by hemisphere, and that the tropics have none", () => {

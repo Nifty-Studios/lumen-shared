@@ -96,23 +96,25 @@ import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
 import { workstationCrest, workstationFloor, workstationPerch, workstationRail } from "./workstation";
 import {
+  CYBERPUNK_CAR,
   CYBERPUNK_CHASE,
-  CYBERPUNK_FLYER,
   CYBERPUNK_RAIL_WIDTH,
+  CYBERPUNK_RIDE,
   cyberpunkBackdrop,
   cyberpunkChase,
   cyberpunkCorner,
   cyberpunkCrest,
   cyberpunkFloor,
-  cyberpunkFlyer,
   cyberpunkOverhead,
   cyberpunkPanel,
   cyberpunkPerch,
   cyberpunkRail,
-  cyberpunkView,
+  cyberpunkRide,
   cyberpunkWeather,
   type ChasePiece,
+  type RidePiece,
 } from "./cyberpunk";
+import { cyberpunkView } from "./cyberpunk-city";
 import { MEDIEVAL_FLYER, MEDIEVAL_RAIL_WIDTH, medievalBackdrop, medievalCorner, medievalCrest, medievalFloor, medievalFlyer, medievalOverhead, medievalPanel, medievalPerch, medievalRail, medievalWeather } from "./medieval";
 import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, radial, rng, SCENE_PANEL_WIDTH, steam, vine, type Paint, type SceneArt, type SceneLook, type Stop } from "./kit";
 
@@ -866,9 +868,9 @@ interface Drawings {
   /**
    * A view through the page itself (the Cyberpunk city), behind the words and in front of the
    * page's glass: `width` x `height` units, the page's size, with its rail `rail` units wide at
-   * the right (0 without one).
+   * the right (0 without one) and the text column across `words` (from, to), when known.
    */
-  view?: (p: Paint, width: number, height: number, rail: number) => string;
+  view?: (p: Paint, width: number, height: number, rail: number, words?: readonly [number, number]) => string;
   /** How wide the page's rail is drawn, in units (SCENE_RAIL_WIDTH when not given). */
   railWidth?: number;
 }
@@ -981,15 +983,16 @@ export const sceneHasView = (id: SceneId | null | undefined): boolean => !!id &&
 
 /**
  * The view through a page `width` x `height` units (its rail `rail` units wide at the right, 0
- * without one), for a theme that draws one; null for the others. Drawn a unit to a pixel.
+ * without one, and its text column across `words`, from and to, when the page knows it), for a
+ * theme that draws one; null for the others. Drawn a unit to a pixel.
  */
-export function sceneView(id: SceneId, look: SceneLook, width: number, height: number, rail: number): SceneArt | null {
+export function sceneView(id: SceneId, look: SceneLook, width: number, height: number, rail: number, words?: readonly [number, number]): SceneArt | null {
   const view = drawingsOf(id).view;
   if (!view) return null;
   const p = paint(look);
   const w = Math.max(240, Math.round(width));
   const h = Math.max(240, Math.round(height));
-  return draw(w, h, "xMinYMax slice", () => view(p, w, h, Math.max(0, Math.round(rail))));
+  return draw(w, h, "xMinYMax slice", () => view(p, w, h, Math.max(0, Math.round(rail)), words));
 }
 
 /** The ground along the bottom of the page (64 tall), drawn for a page `width` units wide. */
@@ -1008,25 +1011,24 @@ export function scenePerch(id: SceneId, look: SceneLook): SceneArt {
 /** Where the flying dragon's chest sits in `sceneFlyer`'s drawing (units), and its size. */
 export const SCENE_FLYER = MEDIEVAL_FLYER;
 
-/** The flyer's box and the point it is steered by (the dragon's chest, the courier's seat), per theme. */
-export function sceneFlyerBox(id: SceneId): { width: number; height: number; x: number; y: number } {
-  return id === "cyberpunk" ? CYBERPUNK_FLYER : MEDIEVAL_FLYER;
+/** The flyer's box and the point it is steered by (the dragon's chest). */
+export function sceneFlyerBox(_id: SceneId): { width: number; height: number; x: number; y: number } {
+  return MEDIEVAL_FLYER;
 }
 
 /**
  * A character that leaves the drawing to fly over the page when poked (the Medieval theme's
- * dragon, grown by the afternoon; the Cyberpunk courier on her hover-bike), facing right; null for
- * themes without one. Its wings (or thruster) take turns in two frames and its fire (or boost,
- * `.kd-fire`) is hidden until the desktop shows it.
+ * dragon, grown by the afternoon), facing right; null for themes without one. Its wings take
+ * turns in two frames and its fire (`.kd-fire`) is hidden until the desktop shows it. (The
+ * city's courier drives her car instead: `sceneRide`.)
  */
 export function sceneFlyer(id: SceneId, look: SceneLook): SceneArt | null {
-  if (id !== "medieval" && id !== "cyberpunk") return null;
+  if (id !== "medieval") return null;
   const p = paint(look);
-  const box = sceneFlyerBox(id);
-  return draw(box.width, box.height, "xMidYMid meet", () => (id === "cyberpunk" ? cyberpunkFlyer(p) : medievalFlyer(p)));
+  return draw(MEDIEVAL_FLYER.width, MEDIEVAL_FLYER.height, "xMidYMid meet", () => medievalFlyer(p));
 }
 
-export type { ChasePiece };
+export type { ChasePiece, RidePiece };
 
 /** One picture of a story played over the page, with the point it stands on (its bottom middle), in units. */
 export interface SceneSprite extends SceneArt {
@@ -1044,6 +1046,26 @@ export function sceneChase(id: SceneId, look: SceneLook): Record<ChasePiece, Sce
   for (const piece of Object.keys(CYBERPUNK_CHASE) as ChasePiece[]) {
     const [w, h] = CYBERPUNK_CHASE[piece];
     out[piece] = { ...draw(w * 2, h * 2, "xMidYMax meet", () => cyberpunkChase(p, piece)), foot: [w, h * 2] };
+  }
+  return out;
+}
+
+/** Her car's canvas, in units: the street drawing marks where it's parked (`data-mark="car"`) with a box this size. */
+export const SCENE_CAR = { width: CYBERPUNK_CAR[0] * 2, height: CYBERPUNK_CAR[1] * 2 } as const;
+
+/**
+ * The pictures of the city courier's ride (the desktop plays it when she or her car is tapped):
+ * her car with its door shut, halfway and up, her climbing in and at the wheel, the car in flight
+ * (its boost, `.kd-fire`, hidden), her walking and standing; each facing left, at the rail's scale.
+ * The car's pictures share one canvas (`SCENE_CAR`); null for themes without a ride.
+ */
+export function sceneRide(id: SceneId, look: SceneLook): Record<RidePiece, SceneSprite> | null {
+  if (id !== "cyberpunk") return null;
+  const p = paint(look);
+  const out = {} as Record<RidePiece, SceneSprite>;
+  for (const piece of Object.keys(CYBERPUNK_RIDE) as RidePiece[]) {
+    const [w, h] = CYBERPUNK_RIDE[piece];
+    out[piece] = { ...draw(w * 2, h * 2, "xMidYMax meet", () => cyberpunkRide(p, piece)), foot: [w, h * 2] };
   }
   return out;
 }
