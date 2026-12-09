@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 const BUCKET = "lumen-downloads";
+/** The public pages on the sync server (shared/src/legal.ts). Before anything runs: page() uses it. */
+const WEB = "https://lumen-sync.fly.dev";
 export const BASE = "https://pub-069d921642c646cd94244c50a3494c14.r2.dev";
 const LATEST = { windows: "Lumen-Setup.exe", android: "Lumen.apk", linux: "Lumen.AppImage", "linux-rpm": "Lumen.rpm" };
 const TYPES = {
@@ -96,8 +98,6 @@ if (target && !entryOnly) {
 put("index.html", join(dir, "index.html"), "text/html"); // the page declares utf-8 itself
 console.log(`\nDownload page: ${BASE}/index.html\n${platform}: ${BASE}/${LATEST[platform]}`);
 
-/** The public pages on the sync server (shared/src/legal.ts). */
-const WEB = "https://lumen-sync.fly.dev";
 
 function page(m) {
   const card = (key, title, note, icon) => {
