@@ -862,7 +862,7 @@ interface Drawings {
    * sidebar's words, `height` units tall and SCENE_PANEL_WIDTH wide; the corner is then left to
    * phones and the picker in Settings.
    */
-  panel?: (p: Paint, height: number) => string;
+  panel?: (p: Paint, height: number, options?: PanelOptions) => string;
   /** Rain and snow over the whole window, for a theme that draws its own (in its own style). */
   weather?: (p: Paint, width: number, height: number) => string;
   /**
@@ -956,13 +956,19 @@ export function sceneRail(id: SceneId, look: SceneLook, height: number): SceneAr
 /** Whether a theme fills the whole sidebar (`scenePanel`) instead of drawing a corner there. */
 export const sceneHasPanel = (id: SceneId | null | undefined): boolean => !!id && !!drawingsOf(id).panel;
 
+/** Where a panel may put what it shows up high, for a screen that covers its top (the phone's buttons). */
+export interface PanelOptions {
+  /** How far down (units) the highest thing worth seeing (the Medieval princess's window) must start, at least. */
+  clearTop?: number;
+}
+
 /** The whole sidebar, `height` units tall, for a theme that fills it; null for the others. */
-export function scenePanel(id: SceneId, look: SceneLook, height: number): SceneArt | null {
+export function scenePanel(id: SceneId, look: SceneLook, height: number, options?: PanelOptions): SceneArt | null {
   const panel = drawingsOf(id).panel;
   if (!panel) return null;
   const p = paint(look);
   const h = Math.max(320, Math.round(height));
-  return draw(SCENE_PANEL_WIDTH, h, "xMidYMax slice", () => panel(p, h));
+  return draw(SCENE_PANEL_WIDTH, h, "xMidYMax slice", () => panel(p, h, options));
 }
 
 /** Whether a theme draws its own rain and snow over the window (the sky's are then left out). */

@@ -3140,7 +3140,7 @@ function ivy(c: Ctx, px: Pix, x: number, bottom: number, height: number, lo: num
  * the clock, the door and the meadow at its foot. It is drawn behind the sidebar's words, so the
  * middle stays dark and plain, and the life is at its edges and its foot.
  */
-export function medievalPanel(p: Paint, height: number): string {
+export function medievalPanel(p: Paint, height: number, options?: { clearTop?: number }): string {
   const c = ctx(p, 13);
   const W = SCENE_PANEL_WIDTH / c.u;
   const PH = Math.max(160, Math.round(height / c.u));
@@ -3150,8 +3150,10 @@ export function medievalPanel(p: Paint, height: number): string {
   const gy = PH - 12;
   const ground = (x: number) => gy + Math.round(Math.sin(x * 0.11) * 0.6);
   const plinth = gy - 7;
-  // Her window, high up on the right beside the clock.
-  const win = { x: 101, y: 38, w: 14, h: 16 };
+  // Her window, high up on the right beside the clock (lower down where the top is covered: its
+  // arch, 3 above it, starts at `clearTop`; never so low it meets the ivy and the door).
+  const drop = options?.clearTop ? Math.ceil(options.clearTop / c.u) + 3 : 38;
+  const win = { x: 101, y: Math.max(38, Math.min(drop, PH - 120)), w: 14, h: 16 };
   const sill = win.y + win.h;
   const door = { x: 30, w: 22, h: 30 };
   const shrubs = [

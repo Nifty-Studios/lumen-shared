@@ -24,6 +24,19 @@ describe("what's new", () => {
     expect(await updated.whatsNew("1.2.0")).toBeUndefined();
     expect(await updated.whatsNew("1.2.1")).toBeUndefined(); // no notes for that version
   });
+
+  it("gives each app its own note when a release has one per platform", async () => {
+    const phone = createLumen(nodeDriver());
+    await phone.start();
+    await phone.continueSignedOut();
+    await phone.db.delete(meta).where(eq(meta.key, "whats_new"));
+    expect((await phone.whatsNew("2.2.0", "phone"))?.platform).toBe("phone");
+    const desktop = createLumen(nodeDriver());
+    await desktop.start();
+    await desktop.continueSignedOut();
+    await desktop.db.delete(meta).where(eq(meta.key, "whats_new"));
+    expect((await desktop.whatsNew("2.2.0"))?.platform).toBe("desktop");
+  });
 });
 
 describe("accent colors", () => {

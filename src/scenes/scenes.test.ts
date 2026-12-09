@@ -209,6 +209,14 @@ describe("scenes", () => {
     // The panel is as tall as the sidebar asks; the weather is dry when the sky is.
     const panel = scenePanel("medieval", at("day", "clear", false), 840)!;
     expect([panel.width, panel.height]).toEqual([272, 840]);
+    // Under a covered top (the phone's buttons) her window comes down, its arch starting at
+    // `clearTop`; with none it stays up beside the desktop's clock.
+    const her = (svg: string) => Number(/data-actor="princess" data-at="[\d.]+ ([\d.]+)"/.exec(svg)?.[1]);
+    const day = at("day", "clear", true);
+    expect(her(scenePanel("medieval", day, 400)!.svg)).toBe(94);
+    expect(her(scenePanel("medieval", day, 400, { clearTop: 0 })!.svg)).toBe(94);
+    expect(her(scenePanel("medieval", day, 400, { clearTop: 120 })!.svg)).toBe(144);
+    expect(her(scenePanel("medieval", day, 400, { clearTop: 119 })!.svg)).toBe(144); // whole pixels of the art
     expect(sceneWeather("medieval", at("day", "clear", false), 1440, 900)).toBeNull();
     // Rain falls with the wind, to the right: the sheet moves right as it moves down.
     const rain = sceneWeather("medieval", at("day", "rain", false), 1440, 900)!.svg;

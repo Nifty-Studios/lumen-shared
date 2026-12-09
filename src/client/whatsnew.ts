@@ -8,13 +8,32 @@ import type { LumenDb } from "./driver";
 
 export interface ReleaseNote {
   version: string;
+  /** For one app only, when a release says different things on each (both when left out). */
+  platform?: Platform;
   title: string;
   items: { title: string; body: string }[];
 }
 
+/** Which app asks: the computer (and the web) or the phone. */
+export type Platform = "desktop" | "phone";
+
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "2.2.0",
+    platform: "phone",
+    title: "Story themes on your phone",
+    items: [
+      { title: "Medieval and Cyberpunk", body: "Settings > Appearance > Theme now has the two story themes on the phone too, and they play live at the top of the home screen, as on the computer: the princess in her tower and the knight with his harp under the oak, or a noodle stall in a huge neon city, with everything moving and changing through the day." },
+      { title: "Tap the characters", body: "Hearts and harp notes between the knight and the princess, and from the afternoon the dragon flies a loop over the sky. In the city, tap the courier while she eats and a thief snatches her order box: she chases him down the street, they scuffle in a cloud of dust and she carries it back. Tap her car and she climbs in, it lifts off in a puff of smoke, flies away over the city and lands at the kerb again." },
+      { title: "A ballad through the day", body: "By the afternoon the knight is wounded and the dragon has grown; at golden hour the oak turns gold; at night only a long cloth hangs from her window while the plants burn; in the small hours the world turns grey. A heavy storm by day brings them down to dance in the mud, and on a snow day she builds a snowman while he stands guard." },
+      { title: "A city that never sleeps", body: "By day the city is pastel stone and glass in the sun, with giant screens showing faces in glowing pixels. The signs come on at golden hour, rain falls in pixels, and in the small hours the stall shuts. Settings > Appearance also has a Midnight mood, to see the small hours any time." },
+      { title: "Your account, your choice", body: "Settings > Account can now delete your account and everything it owns on the server, and you choose whether to keep the notes on this phone. You can also do it on the web." },
+      { title: "Privacy and terms", body: "Settings > About has the privacy policy, the terms, the open-source software Lumen is made with, and where its code lives." },
+    ],
+  },
+  {
+    version: "2.2.0",
+    platform: "desktop",
     title: "A snow day in the ballad",
     items: [
       { title: "Snow in the Medieval theme", body: "When it snows by day, the princess comes down from her tower and builds a snowman by the oak, while the knight stands guard with his sword, looking one way and then the other. The story goes on as before: his wounds stay, the dragon keeps its size, and she still cries as the day wears on." },
@@ -162,7 +181,7 @@ export function createWhatsNew(db: LumenDb) {
 
   return {
     /** The note to show for this app version, if it's an update the person hasn't seen yet. */
-    async whatsNew(appVersion: string): Promise<ReleaseNote | undefined> {
+    async whatsNew(appVersion: string, platform: Platform = "desktop"): Promise<ReleaseNote | undefined> {
       const saved = await read();
       // A fresh install has nothing "new" (it was marked at first start, before any notes existed).
       if (saved?.seen === FRESH) {
@@ -171,7 +190,8 @@ export function createWhatsNew(db: LumenDb) {
       }
       const seen = saved?.seen ?? "0.0.0";
       if (!newer(appVersion, seen)) return undefined;
-      const note = RELEASE_NOTES.find((n) => n.version === appVersion) ?? RELEASE_NOTES.find((n) => newer(n.version, seen) && !newer(n.version, appVersion));
+      const notes = RELEASE_NOTES.filter((n) => !n.platform || n.platform === platform);
+      const note = notes.find((n) => n.version === appVersion) ?? notes.find((n) => newer(n.version, seen) && !newer(n.version, appVersion));
       if (!note) return undefined;
       const now = Date.now();
       if (saved?.showing === appVersion && saved.shownAt && now - saved.shownAt > SHOW_FOR) {
