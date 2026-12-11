@@ -21,7 +21,7 @@ import {
   readProject,
   readTarget,
   ROOTS,
-  TEMPLATES,
+  templateFor,
   textStats,
   type BinderRoot,
   type DocDetails,
@@ -398,19 +398,23 @@ export function createWriting(store: LocalStore, workspace: Workspace) {
     /** Is this page a project (format.project)? */
     isProject: (page: Pick<Block, "format">) => !!readProject(page.format),
 
-    /** A new project from its kind's template; returns the project id. */
-    async createProject(spaceId: string, input: { title: string; kind: ProjectKind }): Promise<string> {
+    /**
+     * A new project from a template (PROJECT_TEMPLATES id), or from its kind's default template;
+     * returns the project id. With both, `kind` wins over the template's (a blank screenplay).
+     */
+    async createProject(spaceId: string, input: { title: string; kind?: ProjectKind; template?: string }): Promise<string> {
       const s = await spaceOf(spaceId);
-      const t = TEMPLATES[input.kind];
+      const t = templateFor(input);
+      const kind = input.kind ?? t.kind;
       const id = await workspace.createPage(s, null);
-      const kindIcon = { novel: "book-open", nonfiction: "graduation-cap", screenplay: "clapperboard", article: "newspaper" }[input.kind];
+      const kindIcon = t.id === "blank" ? { novel: "book-open", nonfiction: "graduation-cap", screenplay: "clapperboard", article: "newspaper" }[kind] : t.icon;
       await write([
         {
           table: "block",
           id,
           changes: [
             { path: ["properties"], value: { title: richText(input.title.trim() || "Untitled project"), target: { words: 0, deadline: null, session: 0, rest_days: [] } } },
-            { path: ["format"], value: { icon: { type: "icon", name: kindIcon }, project: { kind: input.kind, labels: t.labels, statuses: t.statuses } as unknown as Json } },
+            { path: ["format"], value: { icon: { type: "icon", name: kindIcon }, project: { kind, labels: t.labels, statuses: t.statuses } as unknown as Json } },
           ],
         },
       ]);

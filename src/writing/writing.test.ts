@@ -3,7 +3,8 @@ import { createLumen, type Lumen } from "../client";
 import { nodeDriver } from "../client/test-driver";
 import { ops } from "../schema/client";
 import type { Op } from "../ops";
-import { countWords, diffWords, goalProgress, streak, textStats, writingDays } from "./index";
+import { countWords, diffWords, goalProgress, PROJECT_TEMPLATES, streak, TEMPLATE_GROUPS, templateFor, templateOutline, textStats, writingDays, type TemplateNode } from "./index";
+import { ICON_NODES } from "../icons";
 
 describe("counting", () => {
   it("counts words the way a word processor does", () => {
@@ -95,6 +96,36 @@ describe("moving pages", () => {
   });
 });
 
+describe("project templates", () => {
+  it("has unique ids, known groups and icons, and well-formed nodes", () => {
+    const ids = PROJECT_TEMPLATES.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const groups = new Set(TEMPLATE_GROUPS.map((g) => g.id));
+    const icons = (nodes: TemplateNode[]): string[] => nodes.flatMap((n) => [...(n.icon ? [n.icon] : []), ...icons(n.children ?? [])]);
+    for (const t of PROJECT_TEMPLATES) {
+      expect(groups.has(t.group), t.id).toBe(true);
+      for (const name of [t.icon, ...icons([...t.draft, ...t.research, ...t.notes])]) expect(ICON_NODES[name as keyof typeof ICON_NODES], `${t.id}: ${name}`).toBeDefined();
+      expect(new Set(t.statuses.map((x) => x.id)).size).toBe(t.statuses.length);
+      // Only folders have children.
+      const check = (nodes: TemplateNode[]) => nodes.forEach((n) => (expect(!n.children || !!n.folder, `${t.id}: ${n.title}`).toBe(true), check(n.children ?? [])));
+      check([...t.draft, ...t.research, ...t.notes]);
+    }
+    for (const g of TEMPLATE_GROUPS) expect(PROJECT_TEMPLATES.some((t) => t.group === g.id), g.id).toBe(true);
+  });
+
+  it("falls back to each kind's default, and outlines the draft", () => {
+    expect(templateFor({ kind: "screenplay" }).id).toBe("screenplay");
+    expect(templateFor({ template: "nope", kind: "article" }).id).toBe("blog");
+    expect(templateFor({}).id).toBe("novel");
+    expect(templateOutline(templateFor({ template: "novel" }))).toEqual([
+      { title: "Part One", folder: true, depth: 0 },
+      { title: "Chapter 1", folder: true, depth: 1 },
+      { title: "Opening scene", folder: false, depth: 2, synopsis: "Where we meet the hero, and what's wrong with their world." },
+    ]);
+    expect(templateOutline(templateFor({ template: "blank" }))).toEqual([]);
+  });
+});
+
 describe("writing client", () => {
   it("makes a project from a template, with a binder of roots, folders and documents", async () => {
     const lumen = await device();
@@ -116,6 +147,28 @@ describe("writing client", () => {
     expect(character.words).toBeGreaterThan(0);
     expect(character.details.include).toBe(false);
     expect(await lumen.writing.projectOf(scene.id)).toMatchObject({ id });
+  });
+
+  it("makes a project from a picked template, or a blank one of any kind", async () => {
+    const lumen = await device();
+    const space = (await lumen.getSpace())!;
+    const tv = await lumen.writing.createProject(space.id, { title: "Pilot", template: "tv-episode" });
+    let b = (await lumen.writing.binder(tv))!;
+    expect(b.project.meta.kind).toBe("screenplay");
+    expect(b.project.icon).toBe("monitor");
+    expect(b.roots.draft!.children.map((n) => n.title)).toEqual(["Cold open", "Act One", "Act Two", "Act Three", "Act Four", "Tag"]);
+
+    const blank = await lumen.writing.createProject(space.id, { title: "Mine", template: "blank", kind: "screenplay" });
+    b = (await lumen.writing.binder(blank))!;
+    expect(b.project.meta.kind).toBe("screenplay");
+    expect(b.project.icon).toBe("clapperboard");
+    expect(b.project.meta.labels).toEqual([]);
+    for (const root of ["draft", "research", "notes"] as const) expect(b.roots[root]!.children).toEqual([]);
+    expect(b.draftWords).toBe(0);
+    expect(await lumen.writing.progress(blank)).toMatchObject({ total: 0 });
+    // A blank project still takes documents.
+    const doc = await lumen.writing.addDocument(b.roots.draft!.id, { title: "Scene 1" });
+    expect((await lumen.writing.binder(blank))!.roots.draft!.children.map((n) => n.id)).toEqual([doc]);
   });
 
   it("adds, moves and counts documents", async () => {

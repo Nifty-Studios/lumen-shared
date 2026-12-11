@@ -57,11 +57,12 @@ export interface DocDetails {
 export const DEFAULT_DETAILS: DocDetails = { synopsis: "", notes: "", label: null, status: null, keywords: [], include: true, target: 0 };
 export const DEFAULT_TARGET: ProjectTarget = { words: 0, deadline: null, session: 0, restDays: [] };
 
-export const KINDS: { id: ProjectKind; name: string; icon: string; blurb: string }[] = [
-  { id: "novel", name: "Novel", icon: "book-open", blurb: "Parts, chapters and scenes, with character and place sheets." },
-  { id: "nonfiction", name: "Non-fiction or thesis", icon: "graduation-cap", blurb: "Chapters and sections, sources, citations and footnotes." },
-  { id: "screenplay", name: "Screenplay", icon: "clapperboard", blurb: "Acts and scenes in script format, with character sheets." },
-  { id: "article", name: "Blog and articles", icon: "newspaper", blurb: "Short pieces that move from idea to published." },
+/** `short` names the kind where it's only a format (a blank project's "Written as"). */
+export const KINDS: { id: ProjectKind; name: string; short: string; icon: string; blurb: string }[] = [
+  { id: "novel", name: "Novel", short: "Prose", icon: "book-open", blurb: "Parts, chapters and scenes, with character and place sheets." },
+  { id: "nonfiction", name: "Non-fiction or thesis", short: "Academic", icon: "graduation-cap", blurb: "Chapters and sections, sources, citations and footnotes." },
+  { id: "screenplay", name: "Screenplay", short: "Script", icon: "clapperboard", blurb: "Acts and scenes in script format, with character sheets." },
+  { id: "article", name: "Blog and articles", short: "Posts", icon: "newspaper", blurb: "Short pieces that move from idea to published." },
 ];
 
 export const LABEL_COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "gray"];
@@ -235,137 +236,6 @@ export function goalProgress(total: number, target: ProjectTarget, days: Map<str
   };
 }
 
-// ---- templates ---------------------------------------------------------------------------------
-
-/** A binder node to create: a folder (with children) or a document (with starter text). */
-export interface TemplateNode {
-  title: string;
-  folder?: boolean;
-  icon?: string;
-  /** Starter text, as Markdown. */
-  text?: string;
-  synopsis?: string;
-  include?: boolean;
-  children?: TemplateNode[];
-}
-
-export interface ProjectTemplate {
-  labels: Label[];
-  statuses: Status[];
-  draft: TemplateNode[];
-  research: TemplateNode[];
-  notes: TemplateNode[];
-}
-
-const STATUSES_DRAFT: Status[] = [
-  { id: "todo", name: "To do" },
-  { id: "first", name: "First draft" },
-  { id: "revised", name: "Revised" },
-  { id: "final", name: "Final" },
-  { id: "done", name: "Done" },
-];
-
-const CHARACTER = `## Role in the story
-
-## Wants
-
-## Fears
-
-## Look and voice
-
-## Backstory
-`;
-const PLACE = `## What it looks like
-
-## Sounds and smells
-
-## Who is found here
-`;
-
-export const TEMPLATES: Record<ProjectKind, ProjectTemplate> = {
-  novel: {
-    labels: [
-      { id: "pov-1", name: "Main POV", color: "blue" },
-      { id: "pov-2", name: "Second POV", color: "pink" },
-      { id: "subplot", name: "Subplot", color: "green" },
-    ],
-    statuses: STATUSES_DRAFT,
-    draft: [
-      {
-        title: "Part One",
-        folder: true,
-        children: [
-          { title: "Chapter 1", folder: true, children: [{ title: "Opening scene", synopsis: "Where we meet the hero, and what's wrong with their world." }] },
-        ],
-      },
-    ],
-    research: [{ title: "Ideas and inspiration", text: "Paste links, images and notes here." }],
-    notes: [
-      { title: "Characters", folder: true, icon: "users", children: [{ title: "Main character", text: CHARACTER, include: false }] },
-      { title: "Places", folder: true, icon: "map-pin", children: [{ title: "First place", text: PLACE, include: false }] },
-      { title: "Outline", icon: "list-tree", text: "## Beginning\n\n## Middle\n\n## End\n" },
-    ],
-  },
-  nonfiction: {
-    labels: [
-      { id: "argument", name: "Argument", color: "blue" },
-      { id: "evidence", name: "Evidence", color: "green" },
-      { id: "example", name: "Example", color: "orange" },
-    ],
-    statuses: [
-      { id: "outline", name: "Outline" },
-      { id: "first", name: "First draft" },
-      { id: "cited", name: "Sources checked" },
-      { id: "revised", name: "Revised" },
-      { id: "done", name: "Done" },
-    ],
-    draft: [
-      { title: "Front matter", folder: true, children: [{ title: "Abstract" }, { title: "Acknowledgements" }] },
-      { title: "Introduction", folder: true, children: [{ title: "Background" }, { title: "The question" }] },
-      { title: "Chapter 1", folder: true, children: [{ title: "Section 1.1" }] },
-      { title: "Conclusion", folder: true, children: [{ title: "Summary" }] },
-    ],
-    research: [{ title: "Sources", folder: true, icon: "library", children: [] }, { title: "Reading notes", text: "" }],
-    notes: [{ title: "Outline", icon: "list-tree", text: "## Question\n\n## Approach\n\n## Findings\n" }],
-  },
-  screenplay: {
-    labels: [
-      { id: "a-story", name: "A story", color: "blue" },
-      { id: "b-story", name: "B story", color: "purple" },
-      { id: "action", name: "Action", color: "red" },
-    ],
-    statuses: STATUSES_DRAFT,
-    draft: [
-      { title: "Act One", folder: true, children: [{ title: "Opening image", synopsis: "The first thing we see." }] },
-      { title: "Act Two", folder: true, children: [] },
-      { title: "Act Three", folder: true, children: [] },
-    ],
-    research: [{ title: "References", text: "" }],
-    notes: [
-      { title: "Characters", folder: true, icon: "users", children: [{ title: "Protagonist", text: CHARACTER, include: false }] },
-      { title: "Locations", folder: true, icon: "map-pin", children: [] },
-      { title: "Beat sheet", icon: "list-tree", text: "## Setup\n\n## Catalyst\n\n## Midpoint\n\n## All is lost\n\n## Finale\n" },
-    ],
-  },
-  article: {
-    labels: [
-      { id: "blog", name: "Blog", color: "teal" },
-      { id: "newsletter", name: "Newsletter", color: "orange" },
-      { id: "guest", name: "Guest post", color: "purple" },
-    ],
-    statuses: [
-      { id: "idea", name: "Idea" },
-      { id: "drafting", name: "Drafting" },
-      { id: "edit", name: "Editing" },
-      { id: "scheduled", name: "Scheduled" },
-      { id: "published", name: "Published" },
-    ],
-    draft: [{ title: "First post", synopsis: "What it's about, in a sentence." }],
-    research: [{ title: "Links", text: "" }],
-    notes: [{ title: "Ideas", icon: "lightbulb", text: "- " }],
-  },
-};
-
 export const ROOTS: { id: BinderRoot; title: string; icon: string }[] = [
   { id: "draft", title: "Draft", icon: "book-text" },
   { id: "research", title: "Research", icon: "library" },
@@ -428,3 +298,4 @@ export function diffWords(before: string, after: string): DiffPart[] {
 }
 
 export * from "./cite";
+export * from "./templates";
