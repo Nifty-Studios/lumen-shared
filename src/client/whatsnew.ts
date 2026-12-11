@@ -19,6 +19,14 @@ export type Platform = "desktop" | "phone";
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.2",
+    title: "Start a project your way",
+    items: [
+      { title: "Templates for new projects", body: "New project in Writing now offers a choice of starting points: a novel written chapter by chapter, in parts and scenes, or in three acts; a short story or a collection; a thesis, an essay, a non-fiction book or a memoir; a feature film, a TV episode or a short film; a blog or a newsletter. Each shows what it sets up before you start, with a note on what goes in each part." },
+      { title: "Or start blank", body: "A blank project starts with an empty Draft, Research and Notes, so you can set it up your own way. Pick whether it's prose, academic, a script or posts, and add folders and documents as you go." },
+    ],
+  },
+  {
     version: "2.2.0",
     platform: "phone",
     title: "Story themes on your phone",
