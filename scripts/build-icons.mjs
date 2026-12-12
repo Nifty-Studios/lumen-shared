@@ -39,6 +39,13 @@ const UI = [
   "corner-down-right", "arrow-right", "printer", "quote", "highlighter", "message-square", "scroll-text",
   "rows-3", "gallery-vertical", "sticky-note", "camera", "square-split-horizontal", "focus", "trending-up",
   "ellipsis-vertical", "move", "arrow-up-down", "file-output",
+  // 2.3: Documents (the Word-style ribbon) and reading mode
+  "bold", "italic", "underline", "strikethrough", "text-align-start", "text-align-center", "text-align-end", "text-align-justify",
+  "list-indent-increase", "list-indent-decrease", "undo-2", "redo-2", "scissors", "clipboard-paste", "baseline",
+  "remove-formatting", "superscript", "subscript", "a-arrow-up", "a-arrow-down", "replace", "table", "omega",
+  "code", "ruler", "zoom-in", "zoom-out", "rectangle-horizontal", "rectangle-vertical", "panel-top",
+  "text-cursor-input", "save", "chevron-up", "square-dashed-bottom", "book-open-text", "text-cursor",
+  "letters", "text-wrap", "between-horizontal-start", "badge-check", "paintbrush", "list-ordered",
 ];
 
 /** Offered in the page icon picker, in picker order. */

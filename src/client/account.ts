@@ -17,6 +17,7 @@ import {
   type Me,
   type Person,
   type ProfileChange,
+  type PushRegistration,
   type User,
 } from "../account";
 import { meta } from "../schema/client";
@@ -255,6 +256,9 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     /** Marks these notifications read, or all of them. */
     markRead: (ids?: string[]) => authed("/notifications/read", { method: "POST", body: JSON.stringify(ids ? { ids } : {}) }),
     clearNotifications: () => authed("/notifications", { method: "DELETE" }),
+    /** Gives this session a push token (null takes it away). */
+    setPush: (registration: PushRegistration | null) =>
+      authed("/push", registration ? { method: "POST", body: JSON.stringify(registration) } : { method: "DELETE" }),
 
     // Friends: people you share with often. A request waits until the other person accepts.
     friends: () => authed("/friends", { schema: friendListSchema }).then((r) => r.friends as Friend[]),

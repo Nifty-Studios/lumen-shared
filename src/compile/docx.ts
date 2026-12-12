@@ -15,6 +15,7 @@ import {
   Packer,
   PageBreak,
   PageNumber,
+  PageOrientation,
   Paragraph,
   ShadingType,
   Table,
@@ -44,7 +45,7 @@ type Footnotes = Record<number, { children: Paragraph[] }>;
 
 function runs(rs: Run[], font: string, notes?: Footnotes): ParagraphChild[] {
   return rs.flatMap((r) => {
-    const t = new TextRun({ text: r.text, font: r.code ? "Courier New" : (r.font ?? font), ...(r.size ? { size: Math.round(r.size * 2) } : {}), ...(r.b ? { bold: true } : {}), ...(r.i ? { italics: true } : {}), ...(r.u ? { underline: {} } : {}), ...(r.s ? { strike: true } : {}) });
+    const t = new TextRun({ text: r.text, font: r.code ? "Courier New" : (r.font ?? font), ...(r.size ? { size: Math.round(r.size * 2) } : {}), ...(r.b ? { bold: true } : {}), ...(r.i ? { italics: true } : {}), ...(r.u ? { underline: {} } : {}), ...(r.s ? { strike: true } : {}), ...(r.sup ? { superScript: true } : {}), ...(r.sub ? { subScript: true } : {}), ...(r.color ? { color: r.color.slice(1) } : {}), ...(r.bg ? { shading: { type: ShadingType.CLEAR, fill: r.bg.slice(1), color: "auto" } } : {}) });
     const out: ParagraphChild[] = [r.href ? new ExternalHyperlink({ link: r.href, children: [new TextRun({ text: r.text, style: "Hyperlink", font })] }) : t];
     if (r.note && notes) {
       const n = Object.keys(notes).length + 1;
@@ -69,6 +70,7 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
   const font = o.font === "mono" ? "Courier New" : "Times New Roman";
   const line = Math.round(240 * o.lineHeight);
   const size = PAGE_SIZES[o.page];
+  // docx is given the upright sheet and turns it itself.
   const body: (Paragraph | Table | TableOfContents)[] = [];
   const notes: Footnotes = {};
   const surname = m.author.trim().split(/\s+/).pop() ?? "";
@@ -219,7 +221,7 @@ export async function toDocx(m: Manuscript): Promise<Uint8Array> {
         properties: {
           titlePage: o.titlePage,
           page: {
-            size: { width: Math.round(size.w * TWIP), height: Math.round(size.h * TWIP) },
+            size: { width: Math.round(size.w * TWIP), height: Math.round(size.h * TWIP), ...(o.landscape ? { orientation: PageOrientation.LANDSCAPE } : {}) },
             margin: o.margins
               ? { top: Math.round(o.margins.top * TWIP), bottom: Math.round(o.margins.bottom * TWIP), left: Math.round(o.margins.left * TWIP), right: Math.round(o.margins.right * TWIP) }
               : o.page === "6x9"

@@ -193,6 +193,28 @@ export const sizeStyle = createStyleSpec(
   },
 );
 
+/** Raised small text (footnote markers, x², 1st). */
+export const superscriptStyle = createStyleSpec(
+  { type: "superscript", propSchema: "boolean" },
+  {
+    render() {
+      const dom = document.createElement("sup");
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
+/** Lowered small text (H₂O). */
+export const subscriptStyle = createStyleSpec(
+  { type: "subscript", propSchema: "boolean" },
+  {
+    render() {
+      const dom = document.createElement("sub");
+      return { dom, contentDOM: dom };
+    },
+  },
+);
+
 /** A citation: the words shown stand for a source (value "key" or "key|page"), formatted at compile. */
 export const citeStyle = createStyleSpec(
   { type: "cite", propSchema: "string" },
@@ -276,7 +298,7 @@ export const lumenSchema = BlockNoteSchema.create({
     pageBreak: createPageBreakBlockSpec(),
     toc: createTocBlockSpec(),
   },
-  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle, font: fontStyle, size: sizeStyle, cite: citeStyle },
+  styleSpecs: { ...defaultStyleSpecs, comment: commentStyle, footnote: footnoteStyle, font: fontStyle, size: sizeStyle, cite: citeStyle, superscript: superscriptStyle, subscript: subscriptStyle },
 });
 
 export type LumenEditorSchema = typeof lumenSchema;

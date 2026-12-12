@@ -3,7 +3,7 @@
 // Courier font containers added), so this file loads nothing by itself.
 
 import type { Manuscript, Run } from "./index";
-import { Notes, PAGE_SIZES, plain, roundedWords } from "./index";
+import { Notes, plain, roundedWords, sheetOf } from "./index";
 
 /** The bit of pdfmake this uses. */
 export interface PdfMakeLike {
@@ -47,6 +47,9 @@ function runs(rs: Run[], notes?: Notes, base = "Times") {
       italics: r.i,
       decoration: r.u ? "underline" : r.s ? "lineThrough" : undefined,
       ...(r.code ? { font: "Courier" } : {}),
+      ...(r.sup ? { sup: true } : r.sub ? { sub: true } : {}),
+      ...(r.color ? { color: r.color } : {}),
+      ...(r.bg ? { background: r.bg } : {}),
       ...(r.href ? { link: r.href, color: "#1a4f9c" } : {}),
     },
     // A footnote: its number raised after the words, the note listed at the end.
@@ -57,7 +60,7 @@ function runs(rs: Run[], notes?: Notes, base = "Times") {
 export async function toPdf(m: Manuscript, pdfMake: PdfMakeLike): Promise<Uint8Array> {
   const o = m.options;
   const font = o.font === "mono" ? "Courier" : "Times";
-  const sz = PAGE_SIZES[o.page];
+  const sz = sheetOf(o.page, o.landscape);
   const size = 12;
   const lineHeight = o.lineHeight * (font === "Courier" ? 1 : 1.15);
   const manuscript = o.titlePage && o.lineHeight >= 2;

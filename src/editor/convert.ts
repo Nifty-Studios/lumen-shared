@@ -11,7 +11,7 @@ type InlineContent = (StyledText<any> | Link<any>)[];
 
 // ---- inline text ------------------------------------------------------------
 
-const STYLE_MARKS = ["bold", "italic", "underline", "strike", "code"] as const;
+const STYLE_MARKS = ["bold", "italic", "underline", "strike", "code", "superscript", "subscript"] as const;
 
 function stylesToMarks(styles: Styles<any>, href?: string): Mark[] {
   const marks: Mark[] = [];

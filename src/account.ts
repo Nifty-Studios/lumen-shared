@@ -106,6 +106,14 @@ export type LumenNotification = z.infer<typeof notificationSchema>;
 export const notificationListSchema = z.object({ notifications: z.array(notificationSchema) });
 export const markReadSchema = z.object({ ids: z.array(z.string()).max(500).optional() });
 
+/** A phone's push token, for its session: notices reach it while Lumen is closed. */
+export const pushRegistrationSchema = z.object({
+  platform: z.enum(["android", "ios"]),
+  token: z.string().min(8).max(4096),
+  device_id: z.string().min(1).max(200),
+});
+export type PushRegistration = z.infer<typeof pushRegistrationSchema>;
+
 // --- friends ---
 //   GET /friends -> FriendList    POST /friends {email}    POST /friends/:id/accept    DELETE /friends/:id
 

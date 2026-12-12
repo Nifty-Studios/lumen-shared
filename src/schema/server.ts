@@ -48,6 +48,11 @@ export const sessions = sqliteTable(
     device_name: text().notNull(),
     created_at: integer().notNull(),
     last_seen_at: integer().notNull(),
+    /** Push to this session's phone (FCM on Android): the token, and the device id it belongs
+     * to, so a device already connected live isn't pushed as well. */
+    push_platform: text(),
+    push_token: text(),
+    push_device: text(),
   },
   (t) => [index("sessions_user_idx").on(t.user_id)],
 );

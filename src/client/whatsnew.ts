@@ -19,6 +19,20 @@ export type Platform = "desktop" | "phone";
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.0",
+    platform: "desktop",
+    title: "Documents, and reading in Lumen",
+    items: [
+      { title: "A new Documents section", body: "Documents works like a word processor: a ribbon with Home, Insert, Layout, References, Review and View, a ruler you can drag the margins on, a navigation pane of your headings, zoom, page count and word count. Start from a template (a letter, a report, an essay, a résumé, a memo, meeting minutes) or a blank page, and write on white paper or straight on your theme. Word files you open land here too." },
+      { title: "Open a file your way", body: "Opening a PDF, Word file or ePub now asks how it should look: in Lumen, where the white page goes and the words are set as Lumen's own text, at a size you can read, or as the original. Then it asks whether you want to read it or work on it. Converting a long PDF takes a moment, and a little animation keeps you company." },
+      { title: "Reading mode", body: "Reading mode fills the page with just your document, over your theme, with the knight, the desk and the city all still there. Turn pages with the arrow keys or the wheel, change the text size, jump through the contents, and choose side-by-side pages or scrolling, as printed or as Lumen's text on white. Lumen remembers the page you stopped on." },
+      { title: "Continue reading", body: "Home and Documents now list what you were reading, with how far you got. Remove anything you'd rather not see there; the document itself stays." },
+      { title: "Notifications with Lumen closed", body: "Closing Lumen now leaves it running in the tray, by the clock, so shares and friend requests still pop up as Windows notifications, and it starts quietly with Windows. Both can be turned off in Settings > Notifications, which can also send you a test." },
+      { title: "A clearer Forest", body: "In the Forest theme the page is now a window onto the hills behind it, as in Medieval and Cyberpunk." },
+      { title: "Folded stays folded", body: "Pages you fold in the sidebar stay folded the next time you open Lumen." },
+    ],
+  },
+  {
     version: "2.2.2",
     title: "Start a project your way",
     items: [

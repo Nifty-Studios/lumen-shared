@@ -118,6 +118,9 @@ export function htmlRuns(runs: Run[], notes?: Notes): string {
       if (r.i) t = `<em>${t}</em>`;
       if (r.u) t = `<u>${t}</u>`;
       if (r.s) t = `<s>${t}</s>`;
+      if (r.sup) t = `<sup>${t}</sup>`;
+      else if (r.sub) t = `<sub>${t}</sub>`;
+      if (r.color || r.bg) t = `<span style="${r.color ? `color:${r.color};` : ""}${r.bg ? `background:${r.bg};` : ""}">${t}</span>`;
       if (r.href && /^(https?:|mailto:)/i.test(r.href)) t = `<a href="${esc(r.href)}">${t}</a>`;
       return t + sup;
     })

@@ -17,6 +17,8 @@ import { taskEvents } from "../tasks";
 import { createDb, type SqlDriver } from "./driver";
 import { migrate } from "./migrate";
 import { createSettings } from "./settings";
+import { createReading } from "./reading";
+import { createPush } from "./push";
 import { LocalStore } from "./store";
 import { SyncClient } from "./sync";
 import { createWorkspace, type AccessView } from "./workspace";
@@ -29,6 +31,7 @@ export * from "./driver";
 export * from "./inbox";
 export * from "./migrate";
 export * from "./settings";
+export * from "./reading";
 export * from "./store";
 export * from "./sync";
 export * from "./tools";
@@ -90,6 +93,8 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
   );
   const writing = createWriting(store, workspace);
   const files = createFiles(db, account, options.files ?? memoryFileCache());
+  const reading = createReading(db);
+  const push = createPush(db, account, () => store.deviceId);
   const friendListeners = new Set<() => void>();
   const rejectedListeners = new Set<(opIds: string[]) => void>();
   const noticeListeners = new Set<(n: Notice) => void>();
@@ -193,7 +198,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
   async function catchUp() {
     if (!account.current) return;
     await applyAccess().catch(() => {});
-    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync()]);
+    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync(), push.flush()]);
     friendListeners.forEach((l) => l());
   }
 
@@ -208,8 +213,9 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       db.delete(collection_view),
       db.delete(field_clock),
       db.delete(ops),
-      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile", "file_uploads"])),
+      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile", "file_uploads", "reading"])),
     ]);
+    reading.reset();
     // A new identity: the server never sends a device its own ops back, and this device's old
     // ops belong to the account that just left, which may come back.
     await store.initClock();
@@ -254,6 +260,10 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     writing,
     /** File bytes (opened PDFs and Word documents, images): kept here, uploaded after sync. */
     files,
+    /** Where each document was left in reading mode, and what was read recently (this device only). */
+    reading,
+    /** Push to this phone (FCM): the app registers the token Android gave it. */
+    push,
     /** Fetches notifications now (e.g. when the inbox opens). */
     refreshInbox: () => refreshInbox().catch(() => {}),
     /** The friend list changed somewhere (a request came in or was answered). */
@@ -339,6 +349,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
      */
     async signOut() {
       await sync?.sync().catch(() => {});
+      await push.unregister();
       await account.signOutLocally();
     },
 
