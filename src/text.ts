@@ -12,3 +12,18 @@ export function deriveSearchText(properties: { title?: RichText; caption?: RichT
   if (!properties) return "";
   return [plainText(properties.title), plainText(properties.caption)].filter(Boolean).join("\n");
 }
+
+/**
+ * A readable title from a file's name: no extension, underscores as spaces, and no download
+ * site's name in front ("_OceanofPDF.com_Master_Chess.pdf" → "Master Chess").
+ */
+export function titleFromFileName(name: string): string {
+  const title = name
+    .replace(/\.[^.\s]{1,5}$/, "")
+    .replace(/_+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:www\.)?[a-z0-9-]+\.(?:com|org|net|io|me|info|to|cc|co)\b[\s.\-–—|]*/i, "")
+    .trim();
+  return title || name.replace(/\.[^.\s]{1,5}$/, "") || name;
+}
