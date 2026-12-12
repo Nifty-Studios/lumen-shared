@@ -24,7 +24,7 @@ const UI = [
   "calendar", "grip-vertical", "external-link", "notebook-text", "sprout", "mountain", "hourglass",
   "house", "folder", "book-open", "bookmark", "pin", "star", "flame", "heart", "arrow-left", "copy",
   "eye", "eye-off", "keyboard", "type", "rainbow", "waves-horizontal", "corner-down-left", "clock-arrow-left",
-  "chevrons-up-down", "chevrons-down-up", "user-plus", "share-2", "log-in", "log-out", "pencil", "circle-user", "user-round",
+  "chevrons-up-down", "chevrons-down-up", "play", "pause", "gauge", "user-plus", "share-2", "log-in", "log-out", "pencil", "circle-user", "user-round",
   "wifi", "wifi-off", "users", "mail", "lock", "crown", "link", "layers",
   "minus", "square", "arrow-up", "square-pen", "key-round", "message-circle", "circle-stop",
   "bell", "bell-off", "user-check", "user-x", "user-minus", "spell-check", "book-a", "pipette",
