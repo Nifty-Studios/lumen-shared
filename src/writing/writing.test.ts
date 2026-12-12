@@ -322,7 +322,11 @@ describe("tasks client", () => {
     const lumen = await device();
     expect(lumen.profile.modes()).toBeNull();
     await lumen.profile.setModes({ tasks: true, notes: false, writing: true });
-    expect(lumen.profile.modes()).toEqual({ tasks: true, notes: false, writing: true });
-    await expect(lumen.profile.setModes({ tasks: false, notes: false, writing: false })).rejects.toThrow();
+    // Documents and Reading are written out too (Documents follows Notes or Writing, Reading is on).
+    expect(lumen.profile.modes()).toEqual({ tasks: true, notes: false, writing: true, documents: true, reading: true });
+    await expect(lumen.profile.setModes({ tasks: false, notes: false, writing: false, documents: false, reading: false })).rejects.toThrow();
+    // Reading alone is a choice.
+    await lumen.profile.setModes({ tasks: false, notes: false, writing: false, documents: false, reading: true });
+    expect(lumen.profile.modes()?.reading).toBe(true);
   });
 });

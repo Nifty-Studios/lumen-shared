@@ -4,13 +4,14 @@
 // made offline waits as pending and goes up on the next sync.
 
 import { eq } from "drizzle-orm";
-import type { Modes, ProfileChange } from "../account";
+import { modeOn, type Modes, type ProfileChange } from "../account";
 import { isBirthday } from "../calendar";
 import { meta } from "../schema/client";
 import type { AccountApi } from "./account";
 import type { LumenDb } from "./driver";
 
-export type { Modes } from "../account";
+export type { Modes, Mode } from "../account";
+export { modeOn } from "../account";
 
 const KEY = "profile";
 /** "Not now" asks again after this long. */
@@ -33,8 +34,8 @@ interface Saved {
   modesPending?: boolean | undefined;
 }
 
-const sameModes = (a: Modes | null | undefined, b: Modes | null | undefined) =>
-  !!a && !!b ? a.tasks === b.tasks && a.notes === b.notes && a.writing === b.writing : !a && !b;
+const MODES = ["tasks", "notes", "writing", "documents", "reading"] as const;
+const sameModes = (a: Modes | null | undefined, b: Modes | null | undefined) => (!!a && !!b ? MODES.every((m) => modeOn(a, m) === modeOn(b, m)) : !a && !b);
 
 export function createProfile(db: LumenDb, account: AccountApi) {
   let state: Saved = { birthday: null, pending: false, modes: null };
@@ -100,9 +101,10 @@ export function createProfile(db: LumenDb, account: AccountApi) {
     /** What Lumen is used for, or null before the first-run question is answered. */
     modes: (): Modes | null => state.modes ?? null,
     async setModes(modes: Modes) {
-      if (!modes.tasks && !modes.notes && !modes.writing) throw new Error("Pick at least one.");
+      if (!MODES.some((m) => modeOn(modes, m))) throw new Error("Pick at least one.");
       if (sameModes(modes, state.modes) && !state.modesPending) return;
-      set({ ...state, modes: { tasks: modes.tasks, notes: modes.notes, writing: modes.writing }, modesPending: true });
+      // Every answer is written out, so the defaults for older answers never decide a new one.
+      set({ ...state, modes: { tasks: modes.tasks, notes: modes.notes, writing: modes.writing, documents: modeOn(modes, "documents"), reading: modeOn(modes, "reading") }, modesPending: true });
       await save();
       await flush();
     },

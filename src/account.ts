@@ -157,8 +157,20 @@ const birthday = z
   .regex(/^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
   .nullable();
 /** What the person uses Lumen for (the first-run question); null = not answered yet. */
-export const modesSchema = z.object({ tasks: z.boolean(), notes: z.boolean(), writing: z.boolean() });
+/**
+ * What Lumen is used for. `documents` (editing Word-style documents) and `reading` (books and
+ * files) came in 2.3: left out, Documents follows Notes or Writing and Reading is on (modeOn).
+ */
+export const modesSchema = z.object({ tasks: z.boolean(), notes: z.boolean(), writing: z.boolean(), documents: z.boolean().optional(), reading: z.boolean().optional() });
 export type Modes = z.infer<typeof modesSchema>;
+export type Mode = "tasks" | "notes" | "writing" | "documents" | "reading";
+
+/** Whether a section is on, with the defaults for answers from before 2.3. */
+export function modeOn(modes: Modes, mode: Mode): boolean {
+  if (mode === "documents") return modes.documents ?? (modes.notes || modes.writing);
+  if (mode === "reading") return modes.reading ?? true;
+  return modes[mode];
+}
 export const profileSchema = z.object({ birthday, modes: modesSchema.nullable().optional() });
 export type Profile = z.infer<typeof profileSchema>;
 export const profileChangeSchema = z.object({ birthday: birthday.optional(), modes: modesSchema.nullable().optional() });
