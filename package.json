@@ -20,7 +20,8 @@
     "./scenes": "./src/scenes/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./writing": "./src/writing/index.ts",
-    "./compile": "./src/compile/index.ts"
+    "./compile": "./src/compile/index.ts",
+    "./compile/layout": "./src/compile/layout.ts"
   },
   "files": [
     "src",

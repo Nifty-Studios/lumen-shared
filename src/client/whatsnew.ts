@@ -43,6 +43,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     platform: "phone",
     title: "Lumen 3: reading on your phone",
     items: [
+      { title: "A new Home", body: "Home now has a tile for every part of Lumen: Notes, Tasks, Calendar, Writing, Documents, Reading and Friends, each with a glimpse of what's inside. The house button at the top of every screen brings you back." },
+      { title: "Documents, like Word", body: "Documents open on a real page with a ribbon along the bottom: styles, fonts and sizes, bold, colours and highlights, alignment, lists, tables, pictures, page breaks and a table of contents. Layout sets the page size, margins and line spacing, and View switches between fitting the phone and the whole page with zoom. A PDF can be made editable too." },
+      { title: "Read top to bottom", body: "The settings in the corner of a book now have Page turning: side to side, or scroll down." },
+      { title: "Notes stay folded", body: "Notes has its own screen, and the groups and pages you fold stay folded after you leave Lumen." },
+      { title: "Settings in groups", body: "Settings is sorted into groups like on the computer: your account, how Lumen looks, the sky, the calendar, spelling, Connect to Claude, your notes and more." },
+      { title: "Quicker", body: "Spelling is now checked by the same fast engine as on the computer, in the background, so typing never waits for it, and screens you can't see no longer work while you type." },
       { title: "Read over your theme", body: "Open a book, a PDF or a Word file and read it on your phone with your theme all around it. Swipe or tap the edges to turn pages and tap the middle for the controls. The settings button in the corner of the book changes the text size, spacing and typeface, Lumen's own text or white paper, and even the theme, without leaving the page. Lumen remembers your page." },
       { title: "The story keeps playing", body: "In Medieval and Cyberpunk the characters stay on the street below your book. Tap them and their stories play, as on the home screen: the dragon's flight, the stolen order box, the flying car. Tap the sparkles to slide the book away and look around, and tap the book to come back." },
       { title: "Shuffle", body: "Settings > Appearance > Theme has a new choice: Shuffle. Every little while the home screen changes to a different theme in a different weather. Pick which themes and weathers go into the mix and how often it changes; Next skips to another." },

@@ -9,6 +9,7 @@ import type { Block } from "../schema/client";
 import { plainText } from "../text";
 import { countWords } from "../writing";
 import type { StoredTable } from "../editor/convert";
+import { HIGHLIGHT, INK, DEFAULT_LAYOUT, type PageLayout, type PageSize } from "./layout";
 import { byAuthor, citeInText, CITE_STYLES, reference, type CiteStyle, type Source } from "../writing/cite";
 
 // ---- source ------------------------------------------------------------------------------------
@@ -57,7 +58,7 @@ export interface CompileOptions {
   lineHeight: number;
   /** Indent the first line of each paragraph (except after a heading or break). */
   indent: boolean;
-  page: "letter" | "a4" | "6x9" | "a5" | "legal";
+  page: PageSize;
   /** Leave out documents whose "include" is off. */
   onlyIncluded: boolean;
   /** Margins in inches (default 1"). */
@@ -199,9 +200,6 @@ export function numberWords(n: number): string {
   return String(n);
 }
 
-/** The editor's color names as printed ink and highlighter (the same shades BlockNote shows on light paper). */
-export const INK: Record<string, string> = { gray: "#787774", brown: "#64473a", red: "#d44c47", orange: "#cb6d1a", yellow: "#c19a00", green: "#448361", blue: "#337ea9", purple: "#9065b0", pink: "#c14c8a" };
-export const HIGHLIGHT: Record<string, string> = { gray: "#ebeced", brown: "#e9e5e3", red: "#fbe4e4", orange: "#f6e9d9", yellow: "#fbf3db", green: "#ddedea", blue: "#ddebf1", purple: "#eae4f2", pink: "#f4dfeb" };
 
 export function runsOf(rt: RichText | undefined): Run[] {
   return (rt ?? []).map((s) => {
@@ -405,31 +403,6 @@ export function pageSource(page: Block, blocks: Map<string, Block>): CompileSour
   return { title: plainText(page.properties.title) || "Untitled", kind: "article", draft: [{ id: page.id, title: plainText(page.properties.title), folder: false, include: true, page, children: [] }], blocks };
 }
 
-/** Page layout as stored on a page (format.layout), for the editor's page view and exports. */
-export interface PageLayout {
-  size: CompileOptions["page"];
-  margins: { top: number; right: number; bottom: number; left: number };
-  header: string;
-  footer: string;
-  pageNumbers: boolean;
-  /** Line spacing: 1, 1.15, 1.5, 2. */
-  lineHeight: number;
-  font: string;
-  fontSize: number;
-  /** Print the page's title as its first heading. */
-  showTitle: boolean;
-  /** Pages turned on their side. */
-  landscape?: boolean;
-}
-
-export const DEFAULT_LAYOUT: PageLayout = { size: "a4", margins: { top: 1, right: 1, bottom: 1, left: 1 }, header: "", footer: "", pageNumbers: true, lineHeight: 1.15, font: "Default", fontSize: 12, showTitle: true };
-
-export function readLayout(format: Record<string, unknown>): PageLayout | undefined {
-  const l = format.layout as Partial<PageLayout> | undefined;
-  if (!l || typeof l !== "object") return undefined;
-  return { ...DEFAULT_LAYOUT, ...l, margins: { ...DEFAULT_LAYOUT.margins, ...(l.margins ?? {}) } };
-}
-
 /** Export options for a single page, from its layout. */
 export function pageOptions(title: string, author: string, layout: PageLayout = DEFAULT_LAYOUT): CompileOptions {
   return {
@@ -453,20 +426,6 @@ export function pageOptions(title: string, author: string, layout: PageLayout = 
   };
 }
 
-/** Page sizes in inches. */
-export const PAGE_SIZES: Record<CompileOptions["page"], { w: number; h: number; name: string }> = {
-  a4: { w: 8.27, h: 11.69, name: "A4" },
-  letter: { w: 8.5, h: 11, name: "Letter" },
-  legal: { w: 8.5, h: 14, name: "Legal" },
-  a5: { w: 5.83, h: 8.27, name: "A5" },
-  "6x9": { w: 6, h: 9, name: "6 × 9 in" },
-};
-
-/** A page's sheet in inches, turned when it's landscape. */
-export function sheetOf(page: CompileOptions["page"], landscape?: boolean): { w: number; h: number; name: string } {
-  const s = PAGE_SIZES[page] ?? PAGE_SIZES.a4;
-  return landscape ? { ...s, w: s.h, h: s.w } : s;
-}
 
 /** The headings, for writers that build a table of contents themselves. */
 export const tocEntries = (items: Item[]) =>
@@ -491,4 +450,5 @@ export { toEpub } from "./epub";
 export { parseFountain, type FountainScript } from "./fountain";
 export { CITE_STYLES, citeInText, parseBibtex, reference, type CiteStyle, type Source } from "../writing/cite";
 export { toDocx } from "./docx";
+export { INK, HIGHLIGHT, DEFAULT_LAYOUT, PAGE_SIZES, readLayout, sheetOf, type PageLayout, type PageSize } from "./layout";
 export { toPdf, type PdfMakeLike } from "./pdf";
