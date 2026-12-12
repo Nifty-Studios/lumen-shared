@@ -4,6 +4,7 @@
 
 import { eq, inArray } from "drizzle-orm";
 import {
+  channelListSchema,
   authResponseSchema,
   dictionarySchema,
   friendListSchema,
@@ -11,6 +12,7 @@ import {
   notificationListSchema,
   peopleSchema,
   profileSchema,
+  type ChannelList,
   type Friend,
   type InviteRequest,
   type LumenNotification,
@@ -252,7 +254,7 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     unsharePage: (pageId: string, email: string) => people(`/pages/${pageId}/shares`, "DELETE", { email }),
 
     // Notifications (shares, friend requests), newest first.
-    notifications: () => authed("/notifications", { schema: notificationListSchema }).then((r) => r.notifications as LumenNotification[]),
+    notifications: () => authed("/notifications?v=3", { schema: notificationListSchema }).then((r) => r.notifications as LumenNotification[]),
     /** Marks these notifications read, or all of them. */
     markRead: (ids?: string[]) => authed("/notifications/read", { method: "POST", body: JSON.stringify(ids ? { ids } : {}) }),
     clearNotifications: () => authed("/notifications", { method: "DELETE" }),
@@ -266,6 +268,11 @@ export function createAccount(db: LumenDb, server: ServerConfig | undefined) {
     acceptFriend: (id: string) => authed(`/friends/${id}/accept`, { method: "POST", schema: friendListSchema }).then((r) => r.friends as Friend[]),
     /** Declines a request, cancels one you sent, or unfriends. */
     removeFriend: (id: string) => authed(`/friends/${id}`, { method: "DELETE", schema: friendListSchema }).then((r) => r.friends as Friend[]),
+
+    // Reading channels (see channels.ts, which keeps the last list on the device).
+    channels: () => authed("/channels", { schema: channelListSchema }) as Promise<ChannelList>,
+    channelCall: (path: string, body?: unknown) =>
+      authed<unknown>(`/channels${path}`, { method: "POST", body: JSON.stringify(body ?? {}) }),
 
     // The personal dictionary (see dictionary.ts, which keeps a copy on the device).
     dictionary: () => authed("/dictionary", { schema: dictionarySchema }),

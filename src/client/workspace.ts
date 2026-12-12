@@ -570,8 +570,41 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
   const setPageAlive = (id: string, alive: boolean) =>
     write([{ table: "block", id, changes: fields({ alive, last_edited_time: Date.now() }) }]);
 
+  /** Pages in the trash (not the ones deleted for good). */
   const trashedPages = () =>
-    db.select().from(block).where(and(eq(block.type, "page"), eq(block.alive, false)));
+    db
+      .select()
+      .from(block)
+      .where(and(eq(block.type, "page"), eq(block.alive, false), sql`json_extract(${block.format}, '$.purged') IS NULL`));
+
+  /**
+   * Deletes trashed pages for good, on every device: each one and everything under it loses its
+   * content and is marked `format.purged`, so it leaves the trash and search. (Records are never
+   * removed outright: a late op from another device would bring back a half record.)
+   */
+  async function deleteForever(ids: string[]) {
+    if (!ids.length) return 0;
+    const roots = sql.join(ids.map((id) => sql`${id}`), sql`, `);
+    const rows = (await db.all(sql`
+      WITH RECURSIVE under(id) AS (
+        SELECT id FROM block WHERE id IN (${roots}) AND alive = 0
+        UNION SELECT block.id FROM block JOIN under ON block.parent_id = under.id
+      ) SELECT id FROM under`)) as unknown[];
+    const all = rows.map((r) => (Array.isArray(r) ? r[0] : (r as { id: string }).id) as string);
+    const now = Date.now();
+    for (let i = 0; i < all.length; i += 400)
+      await write(
+        all.slice(i, i + 400).map((id) => ({
+          table: "block" as const,
+          id,
+          changes: fields({ alive: false, properties: {}, content: [], format: { purged: true }, last_edited_time: now }),
+        })),
+      );
+    return ids.length;
+  }
+
+  /** Empties the trash: every trashed page, deleted for good. */
+  const emptyTrash = async () => deleteForever((await trashedPages()).map((p) => p.id));
 
 
 
@@ -625,6 +658,8 @@ export function createWorkspace(store: LocalStore, access: () => AccessView = ()
     setPageIcon,
     setPageAlive,
     trashedPages,
+    deleteForever,
+    emptyTrash,
     search,
   };
 }

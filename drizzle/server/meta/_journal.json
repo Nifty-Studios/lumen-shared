@@ -57,6 +57,13 @@
       "when": 1797035106382,
       "tag": "0007_acoustic_infant_terrible",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797069386900,
+      "tag": "0008_lovely_mephistopheles",
+      "breakpoints": true
     }
   ]
 }

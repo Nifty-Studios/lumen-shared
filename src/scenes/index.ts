@@ -94,7 +94,7 @@ export { dayPart, SCENE_PANEL_WIDTH, sceneLook, seasonAt, type DayPart, type Sce
 import { seasonLeaves, forestCrest, forestFloor, forestPerch, forestRail } from "./forest";
 import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
-import { workstationCrest, workstationFloor, workstationPanel, workstationPerch, workstationRail } from "./workstation";
+import { WORKSTATION_FLOOR, workstationCrest, workstationFloor, workstationPanel, workstationPerch, workstationRail } from "./workstation";
 import {
   CYBERPUNK_CAR,
   CYBERPUNK_CHASE,
@@ -121,22 +121,27 @@ import { beam, draw, fern, flower, halo, leaf, lin, n, n3, neon, paint, pine, ra
 
 // ---- workstation ------------------------------------------------------------------------
 
-function workstationCorner(p: Paint): string {
+/**
+ * The desk: monitor, mug, books with the cat asleep on them, a plant, an umbrella in the rain.
+ * In the study wall (the sidebar panel) it stands along the foot without its lamp and print.
+ */
+function workstationCorner(p: Paint, opts: { lamp?: boolean; print?: boolean } = {}): string {
+  const lamp = opts.lamp ?? true;
   const { c, v, h, glow, shadow } = p;
   const accent = p.look.accent;
   const screenLit = toHex(mix(hex("#dfe8f2"), hex("#a8d4ff"), p.night));
   let s = "";
 
   // The room: a framed print on the wall, lit by whatever is on.
-  s += `<rect x="177.500" y="24" width="40" height="30" rx="2" fill="#05061a" opacity="0.22"/>`;
-  s += `<rect x="176" y="22" width="40" height="30" rx="2" fill="${v("#e9dcc6", "#cdbb9f", 22, 52)}"/>`;
-  s += `<rect x="179.500" y="25.500" width="33" height="23" fill="${v("#f4c9a0", "#f7e6cf", 25, 49)}"/>`;
-  s += `<circle cx="203" cy="33" r="3.600" fill="${c("#fff3d6")}"/>`;
-  s += `<path d="M179.500 48.500L190 36L196 42L202 37L212.500 48.500Z" fill="${c("#7d8fb3")}"/><path d="M179.500 48.500L187 41L194 48.500Z" fill="${c("#5c6f96")}"/>`;
+  if (opts.print ?? true) s += `<rect x="177.500" y="24" width="40" height="30" rx="2" fill="#05061a" opacity="0.22"/>`;
+  if (opts.print ?? true) s += `<rect x="176" y="22" width="40" height="30" rx="2" fill="${v("#e9dcc6", "#cdbb9f", 22, 52)}"/>`;
+  if (opts.print ?? true) s += `<rect x="179.500" y="25.500" width="33" height="23" fill="${v("#f4c9a0", "#f7e6cf", 25, 49)}"/>`;
+  if (opts.print ?? true) s += `<circle cx="203" cy="33" r="3.600" fill="${c("#fff3d6")}"/>`;
+  if (opts.print ?? true) s += `<path d="M179.500 48.500L190 36L196 42L202 37L212.500 48.500Z" fill="${c("#7d8fb3")}"/><path d="M179.500 48.500L187 41L194 48.500Z" fill="${c("#5c6f96")}"/>`;
 
   // Light: the lamp's cone and pool, and the screen's wash on the wall.
-  s += beam(45, 60, 8, 34, 104, "#ffd58a", glow * 0.42);
-  s += halo(46, 58, 34, "#ffd58a", glow * 0.9);
+  if (lamp) s += beam(45, 60, 8, 34, 104, "#ffd58a", glow * 0.42);
+  if (lamp) s += halo(46, 58, 34, "#ffd58a", glow * 0.9);
   s += halo(120, 64, 66, screenLit, glow * 0.5);
 
   // Floor shadow under the whole desk.
@@ -166,6 +171,7 @@ function workstationCorner(p: Paint): string {
   s += `<path d="M30 107h44M96 108.200h70M190 107h40M150 106.200h22" stroke="${c("#8c5e3c")}" stroke-width="0.700" stroke-linecap="round" opacity="0.45"/>`;
 
   // Lamp: weighted base, two-part arm with joints, a shade lit from inside.
+  if (lamp) {
   s += shadow(36, 103.5, 17, 2.2);
   s += `<path d="M24 103Q24 98.500 36 98.500Q48 98.500 48 103Z" fill="${v("#5b6078", "#34374a", 98, 103)}"/>`;
   s += `<path d="M36 99L29 74L43 57" stroke="${c("#34374a")}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -174,6 +180,7 @@ function workstationCorner(p: Paint): string {
   s += `<path d="M35 49L56 54.500L52.500 67Q43 69.500 33 60.500Z" fill="${lin(33, 0, 56, 0, [[0, c(accent, 0.25)], [1, c(accent, -0.3)]])}"/>`;
   s += `<path d="M36.500 50.500L54 55" stroke="${c(accent, 0.55)}" stroke-width="1" stroke-linecap="round" opacity="0.8"/>`;
   s += `<ellipse cx="43" cy="64" rx="9.500" ry="3.200" fill="#fff1c4" opacity="${n3(0.4 + glow * 0.6)}" transform="rotate(14 43 64)"/>`;
+  }
 
   // Monitor: bezel, a screen with depth and a glare, stand and foot.
   s += shadow(120, 103.5, 24, 2.4);
@@ -876,7 +883,17 @@ interface Drawings {
 }
 
 const DRAWINGS: Record<SceneId, Drawings> = {
-  workstation: { corner: workstationCorner, overhead: workstationOverhead, backdrop: workstationBackdrop, crest: workstationCrest, rail: workstationRail, floor: workstationFloor, perch: workstationPerch, panel: workstationPanel },
+  workstation: {
+    corner: (p) => workstationCorner(p),
+    overhead: workstationOverhead,
+    backdrop: workstationBackdrop,
+    crest: workstationCrest,
+    rail: workstationRail,
+    floor: workstationFloor,
+    perch: workstationPerch,
+    // The study wall, with the desk (and the cat on its books) standing along the foot.
+    panel: (p, H) => workstationPanel(p, H) + `<g transform="translate(0 ${H - WORKSTATION_FLOOR - 140})">${workstationCorner(p, { lamp: false, print: false })}</g>`,
+  },
   forest: { corner: forestCorner, overhead: forestOverhead, backdrop: forestBackdrop, crest: forestCrest, rail: forestRail, floor: forestFloor, perch: forestPerch },
   restaurant: { corner: restaurantCorner, overhead: restaurantOverhead, backdrop: restaurantBackdrop, crest: restaurantCrest, rail: restaurantRail, floor: restaurantFloor, perch: restaurantPerch },
   medieval: {

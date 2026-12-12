@@ -7,6 +7,7 @@ import { createAccount, type ServerConfig } from "./account";
 import { exportBackup, restoreBackup } from "./backup";
 import { createDictionary } from "./dictionary";
 import { createInbox } from "./inbox";
+import { createChannels } from "./channels";
 import { createWhatsNew } from "./whatsnew";
 import { createCalendar } from "./calendar";
 import { createProfile } from "./profile";
@@ -44,6 +45,7 @@ export * from "./tasks";
 export * from "./files";
 export * from "./writing";
 export * from "./same";
+export * from "./channels";
 export type { ImportSummary } from "../import/notion";
 
 /** Something worth telling the person about, e.g. a page shared with them. */
@@ -56,6 +58,8 @@ export interface Notice {
   spaceId?: string | undefined;
   /** A calendar event (a reminder). */
   eventId?: string | undefined;
+  /** The reading channel it's about (an invite, a friend finishing the book...). */
+  channelId?: string | undefined;
   /** The inbox entry it came from, if any. */
   notificationId?: string | undefined;
   kind?: LumenNotification["kind"] | "reminder" | undefined;
@@ -95,6 +99,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
   const writing = createWriting(store, workspace);
   const files = createFiles(db, account, options.files ?? memoryFileCache());
   const reading = createReading(db);
+  const channels = createChannels(db, account);
   // Starts itself when the settings load.
   const shuffle = createShuffle(db, settings);
   const push = createPush(db, account, () => store.deviceId);
@@ -168,7 +173,8 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       .values({ key: ANNOUNCED, value: JSON.stringify({ owner: me, ids }) })
       .onConflictDoUpdate({ target: meta.key, set: { value: JSON.stringify({ owner: me, ids }) } });
     if (!fresh.length) return;
-    if (fresh.some((n) => n.kind === "page_shared" || n.kind === "space_shared")) {
+    if (fresh.some((n) => n.channel_id)) await channels.refresh();
+    if (fresh.some((n) => n.kind === "page_shared" || n.kind === "space_shared" || n.kind === "channel_invite")) {
       await applyAccess().catch(() => {});
       await sync?.sync().catch(() => {});
     }
@@ -178,7 +184,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
         const [ws] = await db.select().from(space).where(eq(space.id, n.space_id));
         pageId = ws?.pages[0];
       }
-      const notice: Notice = { title: n.title, body: n.body, notificationId: n.id, kind: n.kind, pageId, spaceId: n.space_id ?? undefined };
+      const notice: Notice = { title: n.title, body: n.body, notificationId: n.id, kind: n.kind, pageId, spaceId: n.space_id ?? undefined, channelId: n.channel_id ?? undefined };
       noticeListeners.forEach((l) => l(notice));
     }
   }
@@ -195,13 +201,14 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     else if (msg.type === "friends") friendListeners.forEach((l) => l());
     else if (msg.type === "dictionary") await dictionary.sync();
     else if (msg.type === "profile") await profile.sync();
+    else if (msg.type === "channels") await channels.refresh();
   }
 
   /** The app came back (live socket reopened): pick up whatever was announced while it was away. */
   async function catchUp() {
     if (!account.current) return;
     await applyAccess().catch(() => {});
-    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync(), push.flush()]);
+    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync(), push.flush(), channels.refresh()]);
     friendListeners.forEach((l) => l());
   }
 
@@ -216,9 +223,10 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       db.delete(collection_view),
       db.delete(field_clock),
       db.delete(ops),
-      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile", "file_uploads", "reading"])),
+      db.delete(meta).where(inArray(meta.key, [META_KEYS.syncCursor, META_KEYS.deviceId, "current_space", "bootstrap", "access", "inbox", "dictionary", ANNOUNCED, "profile", "file_uploads", "reading", "channels"])),
     ]);
     reading.reset();
+    channels.reset();
     // A new identity: the server never sends a device its own ops back, and this device's old
     // ops belong to the account that just left, which may come back.
     await store.initClock();
@@ -237,7 +245,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     // An account with nothing in it yet gets a first workspace, sent right away.
     await workspace.bootstrap();
     await sync?.sync().catch(() => {});
-    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync()]);
+    await Promise.all([refreshInbox().catch(() => {}), dictionary.sync(), profile.sync(), channels.refresh()]);
   }
 
   return {
@@ -265,6 +273,8 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     files,
     /** Where each document was left in reading mode, and what was read recently (this device only). */
     reading,
+    /** Reading channels: friends reading one book together, their progress, the shared theme. */
+    channels,
     shuffle,
     /** Push to this phone (FCM): the app registers the token Android gave it. */
     push,
@@ -303,7 +313,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
       await settings.loadSettings();
       await whatsNew.markIfFresh();
       await account.load();
-      await Promise.all([inbox.load(), dictionary.load(), profile.load()]);
+      await Promise.all([inbox.load(), dictionary.load(), profile.load(), channels.load()]);
       if (account.available && !account.current && !account.skipped) return { needsAuth: true };
       if (account.current) {
         if (await workspace.getSpace()) {

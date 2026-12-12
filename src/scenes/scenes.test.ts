@@ -355,16 +355,23 @@ describe("scenes", () => {
 });
 
 describe("the Workstation's study wall", () => {
-  it("follows the day: sun on the wall by day, the sconce and fairy lights after dark, the dog always", () => {
+  it("follows the day: sun on the wall by day, fairy lights after dark, the dog and the desk always", () => {
     const day = scenePanel("workstation", at("day", "clear", true), 900)!.svg;
     const night = scenePanel("workstation", at("night", "clear", true), 900)!.svg;
     for (const svg of [day, night]) {
       expect(svg).toMatch(/data-poke="light"/);
       expect(svg).toMatch(/data-poke="dog"/);
     }
-    // The rain brings the umbrella; snow, the scarf on the radiator.
-    expect(scenePanel("workstation", at("day", "rain", true), 900)!.svg).toMatch(/lm-drip/);
-    expect(scenePanel("workstation", at("day", "clear", true), 900)!.svg).not.toMatch(/lm-drip/);
+    // The desk stands along the foot with the cat asleep on its books, and no desk lamp.
+    const cat = "M190 91.500Q188 78.500 204 77.500";
+    const lampArm = "M36 99L29 74L43 57";
+    expect(day).toContain(cat);
+    expect(day).not.toContain(lampArm);
+    expect(sceneCorner("workstation", at("day", "clear", true)).svg).toContain(lampArm); // the corner keeps it
+    // The rain brings the umbrella, leaning on the desk.
+    const umbrella = "M21 138L33 100";
+    expect(scenePanel("workstation", at("day", "rain", true), 900)!.svg).toContain(umbrella);
+    expect(day).not.toContain(umbrella);
     // Short sidebars still get the whole wainscot.
     expect(scenePanel("workstation", at("day", "clear", false), 380)!.height).toBe(380);
   });

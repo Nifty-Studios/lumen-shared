@@ -84,7 +84,7 @@ export const removePersonSchema = z.object({ email });
 // --- notifications ---
 //   GET  /notifications -> NotificationList        POST /notifications/read {ids?} (none = all)
 
-export const NOTIFICATION_KINDS = ["page_shared", "space_shared", "friend_request", "friend_accepted"] as const;
+export const NOTIFICATION_KINDS = ["page_shared", "space_shared", "friend_request", "friend_accepted", "channel_invite", "channel_joined", "channel_finished", "channel_suggestion", "channel_theme"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const notificationSchema = z.object({
@@ -99,11 +99,22 @@ export const notificationSchema = z.object({
   space_id: z.string().optional(),
   /** The friend request it's about. */
   friendship_id: z.string().optional(),
+  /** The reading channel it's about. */
+  channel_id: z.string().optional(),
   created_at: z.number(),
   read_at: z.number().optional(),
 });
 export type LumenNotification = z.infer<typeof notificationSchema>;
-export const notificationListSchema = z.object({ notifications: z.array(notificationSchema) });
+/**
+ * Kinds this app doesn't know yet are dropped instead of failing the whole list. (Apps before 3.0
+ * fail on them, so the server sends channel kinds only to apps that ask with `?v=3`.)
+ */
+export const notificationListSchema = z.object({
+  notifications: z.preprocess(
+    (list) => (Array.isArray(list) ? list.filter((n) => NOTIFICATION_KINDS.includes((n as { kind?: never })?.kind as never)) : list),
+    z.array(notificationSchema),
+  ),
+});
 export const markReadSchema = z.object({ ids: z.array(z.string()).max(500).optional() });
 
 /** A phone's push token, for its session: notices reach it while Lumen is closed. */
@@ -128,6 +139,77 @@ export const friendSchema = z.object({
 export type Friend = z.infer<typeof friendSchema>;
 export const friendListSchema = z.object({ friends: z.array(friendSchema) });
 export const friendRequestSchema = z.object({ email });
+
+// --- reading channels (friends reading one book together) ---
+//   GET  /channels -> ChannelList (yours, with members, plus the counters)
+//   POST /channels {page_id, title, friends: user ids} -> Channel (one per book per starter)
+//   POST /channels/:id/invite {friends}      POST /channels/:id/join      POST /channels/:id/leave
+//   POST /channels/:id/progress {progress, position?, finished?}
+//   POST /channels/:id/look {look}            (only whoever the channel's theme comes from)
+//   POST /channels/:id/follow {follow}        POST /channels/:id/suggest {on}
+//   POST /channels/:id/theme {from: user id}  (the owner: approve a suggestion, or take it back)
+//   Live {type: "channels"} when any of your channels changes.
+
+/** A theme as the channel shares it: the same values as the theme settings. */
+export const channelLookSchema = z.object({
+  scene: z.string().max(40).nullable(),
+  weather: z.string().max(20),
+  time: z.string().max(20),
+  shuffle: z.boolean().optional(),
+});
+export type ChannelLook = z.infer<typeof channelLookSchema>;
+
+export const channelMemberSchema = z.object({
+  user: userSchema,
+  status: z.enum(["invited", "joined", "left"]),
+  follow: z.boolean(),
+  suggested: z.boolean(),
+  progress: z.number(),
+  position: z.string().nullable(),
+  finished_at: z.number().nullable(),
+  read_at: z.number().nullable(),
+});
+export type ChannelMember = z.infer<typeof channelMemberSchema>;
+
+export const channelSchema = z.object({
+  id: z.string(),
+  page_id: z.string(),
+  space_id: z.string(),
+  title: z.string(),
+  owner_id: z.string(),
+  theme_from: z.string(),
+  look: channelLookSchema.nullable(),
+  created_at: z.number(),
+  closed_at: z.number().nullable(),
+  members: z.array(channelMemberSchema),
+});
+export type Channel = z.infer<typeof channelSchema>;
+
+/** The fun counters: books read with friends, and finished with them. */
+export const readingStatsSchema = z.object({
+  /** Channels you read in with at least one friend who joined. */
+  together: z.number(),
+  /** Of those, books you and at least one friend both finished. */
+  finished: z.number(),
+  friends: z.array(z.object({ user: userSchema, together: z.number(), finished: z.number() })),
+});
+export type ReadingStats = z.infer<typeof readingStatsSchema>;
+
+export const channelListSchema = z.object({ channels: z.array(channelSchema), stats: readingStatsSchema });
+export type ChannelList = z.infer<typeof channelListSchema>;
+
+const ids = z.array(z.string().min(1).max(64)).max(50);
+export const createChannelSchema = z.object({ page_id: z.string().min(1).max(64), title: z.string().trim().min(1).max(300), friends: ids });
+export const channelInviteSchema = z.object({ friends: ids.min(1) });
+export const channelProgressSchema = z.object({
+  progress: z.number().min(0).max(1),
+  position: z.string().max(80).optional(),
+  finished: z.boolean().optional(),
+});
+export const channelFollowSchema = z.object({ follow: z.boolean() });
+export const channelSuggestSchema = z.object({ on: z.boolean() });
+export const channelThemeSchema = z.object({ from: z.string().min(1).max(64) });
+export const channelLookChangeSchema = z.object({ look: channelLookSchema });
 
 // --- personal dictionary (words the spellchecker accepts, each with an optional meaning) ---
 //   GET /dictionary -> Dictionary    POST /dictionary {add?, remove?, define?} -> Dictionary
@@ -177,4 +259,4 @@ export const profileChangeSchema = z.object({ birthday: birthday.optional(), mod
 export type ProfileChange = z.infer<typeof profileChangeSchema>;
 
 /** Server -> client over the live socket. */
-export type LiveMessage = { type: "ops" } | { type: "access" } | { type: "inbox" } | { type: "friends" } | { type: "dictionary" } | { type: "profile" } | { type: "ping" };
+export type LiveMessage = { type: "ops" } | { type: "access" } | { type: "inbox" } | { type: "friends" } | { type: "dictionary" } | { type: "profile" } | { type: "channels" } | { type: "ping" };

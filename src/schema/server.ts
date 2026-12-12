@@ -2,7 +2,7 @@
 // back by sequence number, and never merges records itself. To enforce who may read and write
 // what, it also keeps accounts, memberships and a small registry of where each record lives.
 
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { Json, TableName } from "../model";
 import type { NotificationKind, PageRole, SpaceRole } from "../account";
 
@@ -112,6 +112,7 @@ export const notifications = sqliteTable(
     page_id: text(),
     space_id: text(),
     friendship_id: text(),
+    channel_id: text(),
     created_at: integer().notNull(),
     read_at: integer(),
   },
@@ -167,6 +168,56 @@ export const files = sqliteTable(
     created_at: integer().notNull(),
   },
   (t) => [index("files_space_idx").on(t.space_id)],
+);
+
+/**
+ * A reading channel: friends reading one book together. The book is a page in the starter's
+ * workspace; members get it as a viewer page share (`shared_page` on their row says the channel
+ * made that share, so leaving takes it back). One person's theme is shown to everyone who
+ * follows it while reading the book in the channel.
+ */
+export const reading_channels = sqliteTable(
+  "reading_channels",
+  {
+    id: text().primaryKey(),
+    page_id: text().notNull(),
+    space_id: text().notNull(),
+    owner_id: text().notNull(),
+    title: text().notNull(),
+    /** Whose theme the channel shows (the owner unless they approved someone's suggestion). */
+    theme_from: text().notNull(),
+    /** That person's look right now: {scene, weather, time, shuffle}. */
+    look: text({ mode: "json" }).$type<Record<string, unknown>>(),
+    look_at: integer(),
+    created_at: integer().notNull(),
+    /** Closed by the owner: kept for the counters, no longer shared. */
+    closed_at: integer(),
+  },
+  (t) => [index("reading_channels_page_idx").on(t.page_id)],
+);
+
+/** Someone in a reading channel: invited, reading, or gone. */
+export const channel_members = sqliteTable(
+  "channel_members",
+  {
+    channel_id: text().notNull(),
+    user_id: text().notNull(),
+    status: text().$type<"invited" | "joined" | "left">().notNull(),
+    invited_by: text(),
+    /** Shows the channel's theme while reading the book (0 = keeps their own). */
+    follow: integer({ mode: "boolean" }).notNull(),
+    /** Asked for their theme to be the channel's; the owner approves. */
+    suggested_at: integer(),
+    /** 0..1 through the book, and a label for it ("Page 12 of 240"). */
+    progress: real().notNull(),
+    position: text(),
+    finished_at: integer(),
+    read_at: integer(),
+    joined_at: integer(),
+    created_at: integer().notNull(),
+    shared_page: integer({ mode: "boolean" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channel_id, t.user_id] }), index("channel_members_user_idx").on(t.user_id)],
 );
 
 /**

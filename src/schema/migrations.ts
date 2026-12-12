@@ -107,5 +107,15 @@ export const serverMigrations: Migration[] = [
       "ALTER TABLE `sessions` ADD `push_token` text;",
       "ALTER TABLE `sessions` ADD `push_device` text;"
     ]
+  },
+  {
+    "tag": "0008_lovely_mephistopheles",
+    "statements": [
+      "CREATE TABLE `channel_members` (\n\t`channel_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`status` text NOT NULL,\n\t`invited_by` text,\n\t`follow` integer NOT NULL,\n\t`suggested_at` integer,\n\t`progress` real NOT NULL,\n\t`position` text,\n\t`finished_at` integer,\n\t`read_at` integer,\n\t`joined_at` integer,\n\t`created_at` integer NOT NULL,\n\t`shared_page` integer NOT NULL,\n\tPRIMARY KEY(`channel_id`, `user_id`)\n);",
+      "CREATE INDEX `channel_members_user_idx` ON `channel_members` (`user_id`);",
+      "CREATE TABLE `reading_channels` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`page_id` text NOT NULL,\n\t`space_id` text NOT NULL,\n\t`owner_id` text NOT NULL,\n\t`title` text NOT NULL,\n\t`theme_from` text NOT NULL,\n\t`look` text,\n\t`look_at` integer,\n\t`created_at` integer NOT NULL,\n\t`closed_at` integer\n);",
+      "CREATE INDEX `reading_channels_page_idx` ON `reading_channels` (`page_id`);",
+      "ALTER TABLE `notifications` ADD `channel_id` text;"
+    ]
   }
 ];
