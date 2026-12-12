@@ -59,6 +59,18 @@ export interface LumenSettings {
    * fast keys reach the screen on this device and pauses only if they're slow.
    */
   typingMotion: "auto" | "keep" | "pause";
+  /**
+   * Shuffle, an option among the themes: the theme and the weather change at random every so
+   * often, from `shuffleScenes` × `shuffleWeathers` (ambient/shuffle.ts). `scene` and
+   * `envWeather` are kept for when it's turned off.
+   */
+  shuffle: boolean;
+  /** The themes in the mix ("sky" = just the sky). */
+  shuffleScenes: (SceneId | "sky")[];
+  /** The weathers in the mix ("live" = the real weather). */
+  shuffleWeathers: EnvWeather[];
+  /** Each pairing stays a random length between these, in minutes. */
+  shuffleMinutes: [number, number];
 }
 
 export const DEFAULT_SETTINGS: LumenSettings = {
@@ -82,6 +94,10 @@ export const DEFAULT_SETTINGS: LumenSettings = {
   celebrations: true,
   reminders: true,
   typingMotion: "auto",
+  shuffle: false,
+  shuffleScenes: ["workstation", "forest", "restaurant", "medieval", "cyberpunk"],
+  shuffleWeathers: ["clear", "cloudy", "rain", "storm", "snow", "fog"],
+  shuffleMinutes: [10, 15],
 };
 
 export interface Mood {

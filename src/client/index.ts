@@ -18,6 +18,7 @@ import { createDb, type SqlDriver } from "./driver";
 import { migrate } from "./migrate";
 import { createSettings } from "./settings";
 import { createReading } from "./reading";
+import { createShuffle } from "./shuffle";
 import { createPush } from "./push";
 import { LocalStore } from "./store";
 import { SyncClient } from "./sync";
@@ -94,6 +95,8 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
   const writing = createWriting(store, workspace);
   const files = createFiles(db, account, options.files ?? memoryFileCache());
   const reading = createReading(db);
+  // Starts itself when the settings load.
+  const shuffle = createShuffle(db, settings);
   const push = createPush(db, account, () => store.deviceId);
   const friendListeners = new Set<() => void>();
   const rejectedListeners = new Set<(opIds: string[]) => void>();
@@ -262,6 +265,7 @@ export function createLumen(driver: SqlDriver, options: { server?: ServerConfig 
     files,
     /** Where each document was left in reading mode, and what was read recently (this device only). */
     reading,
+    shuffle,
     /** Push to this phone (FCM): the app registers the token Android gave it. */
     push,
     /** Fetches notifications now (e.g. when the inbox opens). */

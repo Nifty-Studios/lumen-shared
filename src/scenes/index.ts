@@ -94,7 +94,7 @@ export { dayPart, SCENE_PANEL_WIDTH, sceneLook, seasonAt, type DayPart, type Sce
 import { seasonLeaves, forestCrest, forestFloor, forestPerch, forestRail } from "./forest";
 import { festiveColors } from "./props";
 import { restaurantCrest, restaurantFloor, restaurantPerch, restaurantRail } from "./restaurant";
-import { workstationCrest, workstationFloor, workstationPerch, workstationRail } from "./workstation";
+import { workstationCrest, workstationFloor, workstationPanel, workstationPerch, workstationRail } from "./workstation";
 import {
   CYBERPUNK_CAR,
   CYBERPUNK_CHASE,
@@ -876,7 +876,7 @@ interface Drawings {
 }
 
 const DRAWINGS: Record<SceneId, Drawings> = {
-  workstation: { corner: workstationCorner, overhead: workstationOverhead, backdrop: workstationBackdrop, crest: workstationCrest, rail: workstationRail, floor: workstationFloor, perch: workstationPerch },
+  workstation: { corner: workstationCorner, overhead: workstationOverhead, backdrop: workstationBackdrop, crest: workstationCrest, rail: workstationRail, floor: workstationFloor, perch: workstationPerch, panel: workstationPanel },
   forest: { corner: forestCorner, overhead: forestOverhead, backdrop: forestBackdrop, crest: forestCrest, rail: forestRail, floor: forestFloor, perch: forestPerch },
   restaurant: { corner: restaurantCorner, overhead: restaurantOverhead, backdrop: restaurantBackdrop, crest: restaurantCrest, rail: restaurantRail, floor: restaurantFloor, perch: restaurantPerch },
   medieval: {

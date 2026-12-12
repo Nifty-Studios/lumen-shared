@@ -199,10 +199,14 @@ describe("scenes", () => {
       expect(sceneHasWeather(id)).toBe(true);
       expect(sceneRailWidth(id)).toBe(320);
     }
-    for (const id of ["workstation", "forest", "restaurant"] as const) {
+    // The Workstation's sidebar is a study wall (3.0), with the sky's own weather.
+    expect(sceneHasPanel("workstation")).toBe(true);
+    for (const id of ["forest", "restaurant"] as const) {
       expect(sceneHasPanel(id)).toBe(false);
-      expect(sceneHasWeather(id)).toBe(false);
       expect(scenePanel(id, at("day", "clear", false), 900)).toBeNull();
+    }
+    for (const id of ["workstation", "forest", "restaurant"] as const) {
+      expect(sceneHasWeather(id)).toBe(false);
       expect(sceneWeather(id, at("day", "rain", false), 1440, 900)).toBeNull();
       expect(sceneRailWidth(id)).toBe(240);
     }
@@ -347,5 +351,21 @@ describe("scenes", () => {
     expect(themed.skyTop).not.toBe(plain.skyTop);
     expect(themeFor(sky, false, "#d14343", null, forest).accent).toBe(themeFor(sky, false, "#d14343").accent);
     expect(sceneOf(null)).toBeUndefined();
+  });
+});
+
+describe("the Workstation's study wall", () => {
+  it("follows the day: sun on the wall by day, the sconce and fairy lights after dark, the dog always", () => {
+    const day = scenePanel("workstation", at("day", "clear", true), 900)!.svg;
+    const night = scenePanel("workstation", at("night", "clear", true), 900)!.svg;
+    for (const svg of [day, night]) {
+      expect(svg).toMatch(/data-poke="light"/);
+      expect(svg).toMatch(/data-poke="dog"/);
+    }
+    // The rain brings the umbrella; snow, the scarf on the radiator.
+    expect(scenePanel("workstation", at("day", "rain", true), 900)!.svg).toMatch(/lm-drip/);
+    expect(scenePanel("workstation", at("day", "clear", true), 900)!.svg).not.toMatch(/lm-drip/);
+    // Short sidebars still get the whole wainscot.
+    expect(scenePanel("workstation", at("day", "clear", false), 380)!.height).toBe(380);
   });
 });

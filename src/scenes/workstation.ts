@@ -1,9 +1,10 @@
-// Workstation, the rest of the room: a shelf across the top of the sidebar, a reading corner
+// Workstation, the rest of the room: a shelf across the top of the sidebar, the study wall the
+// sidebar is, a reading corner
 // with a window up the right side of the page, the floor along the bottom, and the cat that
 // sleeps on top of dialogs.
 
 import { hex, mix, toHex } from "../ambient/color";
-import { beam, books, circ, clip, ell, halo, label, leaf, lin, n, n3, op, path, radial, rect, rng, steam, stroke, vine, weatherMark, type Paint } from "./kit";
+import { beam, books, circ, clip, ell, halo, label, leaf, lin, n, n3, op, path, pattern, radial, rect, rng, steam, stroke, vine, weatherMark, type Paint } from "./kit";
 import { festiveLine, festiveProp, gift } from "./props";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -400,5 +401,255 @@ export function workstationPerch(p: Paint): string {
   s += stroke(`M107 ${g - 9}q5 0 5 3.500t-5 3`, c("#e4dfd3"), 1.8) + path(`M96 ${g - 12}h12v9q0 3 -3.500 3h-5q-3.500 0 -3.500 -3Z`, p.h("#fbf8f1", "#cfc8b8", 96, 108)) + rect(96, g - 8.5, 12, 2.6, c(p.look.accent));
   // A pencil.
   s += `<g transform="rotate(-3 14 ${g - 2})">${rect(4, g - 3.6, 20, 3, c("#f0b83a"), 0.6)}${path(`M24 ${g - 3.6}l5 1.500l-5 1.500Z`, c("#f0d9b8"))}${rect(2, g - 3.6, 3, 3, c("#e9a3b4"), 1)}</g>`;
+  return s;
+}
+
+// ---- panel: the study wall the whole sidebar is (272 wide, any height) ----
+//
+// Wallpaper with a quiet middle (the list sits there), a patch of sun from the window that
+// slides down the wall as the sun climbs, a hanging pothos in the top corner, and along the
+// foot a wainscot with a round mirror that shows the sky, a framed print for the season,
+// fairy lights on the chair rail (the light switch), and a dog asleep by the radiator.
+
+/** The wall's own colors: they follow light or dark, and only soften after dark, so the words keep their contrast. */
+function wallTone(p: Paint, color: string): string {
+  const { look } = p;
+  const toward = look.dark ? hex("#0b0e1f") : hex("#d9c7a6");
+  return toHex(mix(hex(color), toward, p.night * (look.dark ? 0.32 : 0.22)));
+}
+
+/** A patch of sunlight on the wall, through a four-paned window: high and long when the sun is low. */
+function sunPatch(p: Paint, H: number): string {
+  const { look } = p;
+  if (look.daylight < 0.3 || look.rain || look.snow) return "";
+  const alt = Math.max(0, Math.min(60, look.sun?.altitude ?? 40));
+  const t = alt / 60;
+  const top = H * (0.16 + t * 0.24);
+  const tall = H * (0.36 - t * 0.14);
+  const lean = 70 - t * 30;
+  const x0 = 34 - (1 - t) * 10;
+  const w = 120;
+  const warm = alt < 14 ? "#ffc27a" : "#fff1cf";
+  const k = (look.dark ? 0.07 : 0.12) * Math.min(1, (look.daylight - 0.3) / 0.3);
+  const at = (u: number, v: number): string => `${n(x0 + u * w + v * lean)} ${n(top + v * tall)}`;
+  const quad = (u0: number, v0: number, u1: number, v1: number) => `M${at(u0, v0)}L${at(u1, v0)}L${at(u1, v1)}L${at(u0, v1)}Z`;
+  // Four panes with the glazing bars' shadows between them.
+  const g = 0.035;
+  const panes = [quad(0, 0, 0.5 - g, 0.5 - g), quad(0.5 + g, 0, 1, 0.5 - g), quad(0, 0.5 + g, 0.5 - g, 1), quad(0.5 + g, 0.5 + g, 1, 1)].join("");
+  return path(panes, lin(0, top, 0, top + tall, [[0, warm, k], [1, warm, k * 0.55]]));
+}
+
+/** A round mirror on the wall, showing the sky as it is now. */
+function mirror(p: Paint, x: number, y: number, r: number): string {
+  const { c, look } = p;
+  let s = circ(x + 1.4, y + 2.4, r + 3, "#05061a", op(0.22));
+  s += circ(x, y, r + 3, lin(x - r, y - r, x + r, y + r, [[0, c("#e8c27a", 0.25)], [0.5, c("#b8875a")], [1, c("#8a5f40")]]));
+  const inside = clip(circ(x, y, r, "#000"));
+  let glass = rect(x - r, y - r, r * 2, r * 2, lin(0, y - r, 0, y + r, [[0, look.sky[0]], [0.6, look.sky[1]], [1, look.sky[2]]]));
+  if (look.daylight < 0.35) glass += halo(x + r * 0.35, y - r * 0.3, r * 0.7, "#fff3c4", 0.6) + circ(x + r * 0.35, y - r * 0.3, r * 0.2, "#fff6d8") + circ(x + r * 0.43, y - r * 0.36, r * 0.18, look.sky[0]);
+  else if (!look.rain && !look.snow) glass += halo(x + r * 0.3, y - r * 0.25, r * 0.9, "#fff3c4", 0.8) + circ(x + r * 0.3, y - r * 0.25, r * 0.22, "#fff1c0");
+  else glass += path(`M${n(x - r)} ${n(y + r * 0.1)}q${n(r * 0.5)} ${n(-r * 0.4)} ${n(r)} ${n(-r * 0.1)}t${n(r)} ${n(-r * 0.05)}V${n(y + r)}H${n(x - r)}Z`, toHex(mix(hex(look.sky[1]), [255, 255, 255], 0.35)), op(0.5));
+  // The room behind you: the far wall's corner and the lamp's shade, dimly.
+  glass += path(`M${n(x - r)} ${n(y + r * 0.55)}H${n(x + r)}V${n(y + r)}H${n(x - r)}Z`, wallTone(p, look.dark ? "#3a463f" : "#e2d6c0"), op(0.85));
+  glass += path(`M${n(x - r)} ${n(y - r)}L${n(x - r * 0.1)} ${n(y - r)}L${n(x - r * 0.75)} ${n(y + r)}H${n(x - r)}Z`, "#ffffff", op(0.1 + look.daylight * 0.06));
+  s += `<g${inside}>${glass}</g>`;
+  return s + circ(x, y, r, "none", ` stroke="${c("#f6dca8")}" stroke-width="0.8" opacity="0.6"`);
+}
+
+/** A framed print of a hill, dressed for the season. */
+function print(p: Paint, x: number, y: number, w: number, h: number): string {
+  const { c, look } = p;
+  const hills: Record<string, [string, string]> = { spring: ["#8cc084", "#5e9a62"], summer: ["#6aa860", "#3f7a48"], autumn: ["#e0a050", "#b8653a"], winter: ["#dfe8ee", "#a9bccb"] };
+  const [near, far] = hills[look.season] ?? hills.summer!;
+  let s = rect(x + 1.6, y + 2.6, w, h, "#05061a", 1.5, op(0.22)) + rect(x, y, w, h, p.h("#3a2c26", "#24191a", x, x + w), 1.5);
+  s += rect(x + 4, y + 4, w - 8, h - 8, c("#f7efe0"));
+  const ix = x + 9;
+  const iy = y + 9;
+  const iw = w - 18;
+  const ih = h - 18;
+  s += rect(ix, iy, iw, ih, lin(0, iy, 0, iy + ih, [[0, c("#bcd8ec")], [1, c(look.season === "autumn" ? "#f6d6a8" : "#eef4f0")]]));
+  s += circ(ix + iw * 0.72, iy + ih * 0.3, iw * 0.1, c(look.season === "winter" ? "#f4f6f8" : "#f6c26a"));
+  s += path(`M${n(ix)} ${n(iy + ih * 0.7)}Q${n(ix + iw * 0.3)} ${n(iy + ih * 0.38)} ${n(ix + iw * 0.62)} ${n(iy + ih * 0.62)}T${n(ix + iw)} ${n(iy + ih * 0.5)}V${n(iy + ih)}H${n(ix)}Z`, c(far));
+  s += path(`M${n(ix)} ${n(iy + ih * 0.86)}Q${n(ix + iw * 0.45)} ${n(iy + ih * 0.6)} ${n(ix + iw)} ${n(iy + ih * 0.82)}V${n(iy + ih)}H${n(ix)}Z`, c(near));
+  // A little tree on the near hill, bare in winter.
+  const tx = ix + iw * 0.3;
+  const ty = iy + ih * 0.76;
+  s += stroke(`M${n(tx)} ${n(ty)}v${n(-ih * 0.16)}`, c("#5a4030"), 1.4);
+  if (look.season !== "winter") s += circ(tx, ty - ih * 0.2, ih * 0.09, c(look.season === "autumn" ? "#d9573a" : "#3f7a48"));
+  else s += stroke(`M${n(tx)} ${n(ty - ih * 0.1)}l-3 -4M${n(tx)} ${n(ty - ih * 0.13)}l3 -3`, c("#5a4030"), 0.8);
+  return s;
+}
+
+/** Fairy lights strung along the chair rail, in loops; lit after dark. A tap switches them (the room's light switch). */
+function fairyLights(p: Paint, y: number): string {
+  const { glow, look } = p;
+  const loops = [[0, 92], [92, 182], [182, 272]] as const;
+  let wire = "";
+  let bulbs = "";
+  const r = rng(91);
+  const colors = ["#ffd58a", "#ffb37a", "#fff1c0", "#ffc8a0"];
+  let i = 0;
+  for (const [a, b] of loops) {
+    const sag = 9;
+    wire += `M${a} ${n(y)}Q${n((a + b) / 2)} ${n(y + sag * 2)} ${b} ${n(y)}`;
+    for (let k = 1; k < 6; k++) {
+      const t = k / 6;
+      const bx = a + (b - a) * t;
+      const by = y + sag * 2 * 2 * t * (1 - t);
+      const color = colors[i++ % colors.length]!;
+      bulbs += `<g${p.light}>${circ(bx, by + 3, 6, radial(bx, by + 3, 6, [[0, color, glow * 0.7], [1, color, 0]]))}</g>`;
+      bulbs += `<circle${p.move("twinkle", undefined, r() * 4, 2.5 + r() * 2.5)} cx="${n(bx)}" cy="${n(by + 3)}" r="1.6" fill="${look.daylight > 0.6 && !look.dark ? toHex(mix(hex(color), [120, 110, 100], 0.5)) : color}" opacity="${n3(0.55 + glow * 0.45)}"/>`;
+    }
+  }
+  return `<g${p.poke("light")}>${stroke(wire, p.c("#3a3d50"), 0.6, op(0.7))}${bulbs}</g>`;
+}
+
+/** A dog asleep in its bed, breathing slowly; tap it and it stirs. */
+function sleepyDog(p: Paint, x: number, g: number): string {
+  const { c, look } = p;
+  let s = p.shadow(x, g + 1, 36, 3.6);
+  // The bed: a round cushion in the room's accent, its rim lit on top.
+  s += ell(x, g - 6, 34, 9, lin(0, g - 15, 0, g + 3, [[0, c(look.accent, 0.15)], [1, c(look.accent, -0.3)]]));
+  s += ell(x, g - 9, 27, 5.4, c(look.accent, -0.45), op(0.55));
+  const fur = "#c98a5a";
+  let dog = "";
+  // Curled body, the tail tucked round the front.
+  dog += path(`M${n(x - 22)} ${n(g - 9)}Q${n(x - 24)} ${n(g - 27)} ${n(x - 4)} ${n(g - 28)}Q${n(x + 18)} ${n(g - 28)} ${n(x + 20)} ${n(g - 10)}Z`, lin(0, g - 28, 0, g - 9, [[0, c(fur, 0.12)], [1, c(fur, -0.18)]]));
+  dog += path(`M${n(x - 14)} ${n(g - 26)}Q${n(x - 4)} ${n(g - 30)} ${n(x + 8)} ${n(g - 26)}`, "none", ` stroke="${c(fur, 0.35)}" stroke-width="1.4" stroke-linecap="round" opacity="0.6"`);
+  dog += path(`M${n(x + 18)} ${n(g - 11)}q4 3 -4 4.5q-10 1.5 -18 -1`, c(fur, -0.1));
+  // The head resting on its paws, a floppy ear, the closed eye.
+  const hx = x - 18;
+  const hy = g - 15;
+  dog += ell(hx + 6, g - 9.5, 7, 2.6, c("#f2dcc0"));
+  dog += path(`M${n(hx - 6)} ${n(hy + 2)}Q${n(hx - 7)} ${n(hy - 9)} ${n(hx + 3)} ${n(hy - 9)}Q${n(hx + 12)} ${n(hy - 8)} ${n(hx + 11)} ${n(hy + 3)}Q${n(hx + 3)} ${n(hy + 6)} ${n(hx - 6)} ${n(hy + 2)}Z`, c(fur, 0.05));
+  dog += ell(hx - 6, hy + 1, 4, 3, c("#f2dcc0")) + circ(hx - 9, hy, 1.3, c("#3a2c26"));
+  dog += path(`M${n(hx + 4)} ${n(hy - 8)}q7 1 6 10q-4 -2 -6 -10Z`, c(fur, -0.32));
+  dog += stroke(`M${n(hx - 2)} ${n(hy - 3)}q1.6 1.2 3.2 0`, c("#3a2c26"), 0.9);
+  s += `<g${p.poke("dog")}><g${p.move("breathe", [x, g - 9], 0, 3.4)}>${dog}</g></g>`;
+  return s;
+}
+
+/** A cast-iron radiator; a scarf dries on it when it snows, and the air above it shimmers in winter. */
+function radiator(p: Paint, x: number, g: number, w: number): string {
+  const { c, look } = p;
+  const h = 46;
+  const top = g - 6 - h;
+  let s = p.shadow(x + w / 2, g + 1, w / 2 + 6, 2.4);
+  for (const fx of [x + 4, x + w - 8]) s += rect(fx, g - 7, 4, 7, c("#6e6a7a"));
+  const fins = Math.floor(w / 7);
+  for (let i = 0; i < fins; i++) {
+    const fx = x + i * 7;
+    s += rect(fx, top, 6, h, lin(fx, 0, fx + 6, 0, [[0, c("#f1eef7", -0.08)], [0.4, c("#f8f6fb")], [1, c("#c9c4d6", -0.15)]]), 3);
+  }
+  s += rect(x - 1, top + 6, fins * 7 + 1, 3, c("#d9d4e3", -0.12), 1.5, op(0.8)) + rect(x - 1, g - 14, fins * 7 + 1, 3, c("#d9d4e3", -0.12), 1.5, op(0.8));
+  s += circ(x + fins * 7 + 2, top + 10, 2.6, c("#d9423f", -0.1));
+  if (look.snow || look.season === "winter") {
+    // Warm air rising.
+    for (let i = 0; i < 3; i++) s += `<path${p.move("steam", undefined, i * 1.3, 4.4)} d="M${n(x + 10 + i * (w / 3))} ${n(top - 4)}q-3 -5 0 -10t0 -10" stroke="${c("#ffffff")}" stroke-width="1.2" stroke-linecap="round" opacity="0.35"/>`;
+  }
+  if (look.snow) {
+    // A striped scarf hung over the top to dry.
+    s += path(`M${n(x + 8)} ${n(top - 2)}h18v26l-3 4l-3 -4l-3 4l-3 -4l-3 4l-3 -4Z`, c("#d9574a"));
+    for (const dy of [6, 13, 20]) s += rect(x + 8, top + dy, 18, 3, c("#f6ead2"), 0, op(0.85));
+  }
+  return s;
+}
+
+/** An umbrella in its stand, dripping, when it rains. */
+function umbrellaStand(p: Paint, x: number, g: number): string {
+  const { c, look } = p;
+  let s = p.shadow(x, g + 1, 12, 2) + ell(x, g + 0.6, 9, 1.8, "#7fb6e8", op(0.35));
+  s += stroke(`M${n(x - 2)} ${n(g - 26)}V${n(g - 74)}q0 -6 5 -6`, c("#3a3d50"), 1.6);
+  s += path(`M${n(x - 8)} ${n(g - 26)}Q${n(x - 6)} ${n(g - 60)} ${n(x - 2)} ${n(g - 70)}Q${n(x + 3)} ${n(g - 60)} ${n(x + 5)} ${n(g - 26)}Z`, lin(x - 8, 0, x + 5, 0, [[0, c(look.accent, 0.2)], [1, c(look.accent, -0.3)]]));
+  s += rect(x - 9, g - 28, 18, 28, lin(x - 9, 0, x + 9, 0, [[0, c("#8aa0b8", 0.2)], [1, c("#4a5a70")]]), 3);
+  s += rect(x - 9, g - 28, 18, 3, c("#c9d6e3"), 1.5, op(0.7));
+  for (let i = 0; i < 2; i++) s += `<circle${p.move("drip", undefined, i * 1.1, 2.2)} cx="${n(x + 3 + i * 3)}" cy="${n(g - 22)}" r="1.1" fill="#bfe0ff" opacity="0.8"/>`;
+  return s;
+}
+
+/** A snake plant in a tall pot, leaves swaying a little. */
+function snakePlant(p: Paint, x: number, g: number): string {
+  const { c } = p;
+  let s = p.shadow(x, g + 1, 14, 2.4);
+  const leaves: [number, number, number][] = [[-7, 74, -8], [-2, 92, -2], [4, 84, 5], [9, 64, 12], [-11, 54, -16]];
+  let l = "";
+  leaves.forEach(([dx, h, lean], i) => {
+    const bx = x + dx * 0.5;
+    const tip = `${n(bx + lean)} ${n(g - 24 - h)}`;
+    l += path(`M${n(bx - 3.4)} ${n(g - 24)}Q${n(bx - 4 + lean * 0.3)} ${n(g - 24 - h * 0.6)} ${tip}Q${n(bx + 4 + lean * 0.3)} ${n(g - 24 - h * 0.6)} ${n(bx + 3.4)} ${n(g - 24)}Z`, lin(bx - 4, 0, bx + 4, 0, [[0, c(i % 2 ? "#4f9a62" : "#3f7a52", 0.1)], [1, c("#2f5f40")]]));
+    l += stroke(`M${n(bx - 1.6)} ${n(g - 24)}Q${n(bx - 2 + lean * 0.3)} ${n(g - 24 - h * 0.55)} ${tip}`, c("#d8e6a0"), 0.6, op(0.55));
+  });
+  s += `<g${p.move("sway", [x, g - 24], 2, 9)}>${l}</g>`;
+  s += path(`M${n(x - 12)} ${n(g - 26)}H${n(x + 12)}L${n(x + 9)} ${n(g)}H${n(x - 9)}Z`, p.h("#e9e4dc", "#b8b0a4", x - 12, x + 12));
+  return s + rect(x - 13, g - 28, 26, 3.6, c("#f4f0ea"), 1.6);
+}
+
+export function workstationPanel(p: Paint, H: number): string {
+  const { c, look } = p;
+  const W = 272;
+  const g = H - 10; // where the floor meets the wall
+  const dark = look.dark;
+  const paper = wallTone(p, dark ? "#2e3a34" : "#f1e9da");
+  const paperLow = wallTone(p, dark ? "#262f2a" : "#e8dcc6");
+  const ink = wallTone(p, dark ? "#3a4840" : "#dccbad");
+  let s = rect(0, 0, W, H, lin(0, 0, 0, H, [[0, paper], [1, paperLow]]));
+  // Wallpaper: pinstripes and little sprigs, faint enough that the words read over them.
+  const sprig = `<path d="M18 9v8" stroke="${ink}" stroke-width="0.8" stroke-linecap="round"/><path d="M18 13q-4 -1 -5 -4q4 0 5 4ZM18 12q4 -1 5 -4q-4 0 -5 4Z" fill="${ink}"/><circle cx="0" cy="26" r="0.9" fill="${ink}"/><circle cx="36" cy="26" r="0.9" fill="${ink}"/>`;
+  const stripe = `<rect x="8" y="0" width="0.8" height="34" fill="${ink}" opacity="0.6"/><rect x="28" y="0" width="0.8" height="34" fill="${ink}" opacity="0.6"/>`;
+  s += rect(0, 0, W, H, pattern(36, 34, stripe + sprig), 0, op(dark ? 0.55 : 0.75));
+  // Light from the window falls on the wall; the corners stay in the room's shade.
+  s += sunPatch(p, H);
+  s += rect(0, 0, W, H, lin(0, 0, W, 0, [[0, "#05061a", 0.12], [0.18, "#05061a", 0], [0.82, "#05061a", 0], [1, "#05061a", 0.14]]));
+  // A picture rail under the shelf.
+  s += rect(0, 66, W, 4, lin(0, 66, 0, 70, [[0, c("#d6a273", 0.1)], [1, c("#8a5f40")]])) + rect(0, 70, W, 2, "#05061a", 0, op(0.12));
+
+  // A pothos hanging from the rail in the top corner, trailing down the edge.
+  const r = rng(63);
+  const greens = [c("#35744b"), c("#4f9a62"), c("#78bf7e")];
+  s += stroke(`M252 70L242 104M252 70L262 104`, c("#c9b79a"), 0.8);
+  s += vine(p, r, 246, 110, 70, greens) + vine(p, r, 258, 110, 110, greens) + vine(p, r, 252, 112, 46, greens);
+  for (let i = 0; i < 6; i++) s += leaf(252 + (i - 2.5) * 3, 104, 9 + r() * 4, -90 + (i - 2.5) * 26, greens[i % 2]!, 0.48, c("#2a5f3c"));
+  s += path(`M240 103H264L261 116Q252 120 243 116Z`, p.h("#f1eef7", "#c9c4d6", 240, 264));
+
+  // The wainscot: three raised panels between a chair rail and the skirting, under the wall's things.
+  const wt = Math.max(260, g - 150);
+  const wood = dark ? "#4a3428" : "#b7c6ad";
+  const woodLit = dark ? "#5c4232" : "#c9d6bf";
+  const woodDim = dark ? "#36251c" : "#97a98e";
+  s += rect(0, wt, W, g - wt, lin(0, wt, 0, g, [[0, c(woodLit)], [1, c(wood)]]));
+  for (const [x0, x1] of [[10, 88], [98, 174], [184, 262]] as const) {
+    const y0 = wt + 16;
+    const y1 = g - 22;
+    s += rect(x0, y0, x1 - x0, y1 - y0, c(woodDim), 3, op(0.55));
+    s += rect(x0 + 1.4, y0 + 1.4, x1 - x0 - 1.4, y1 - y0 - 1.4, c(woodLit), 3, op(0.7));
+    s += rect(x0 + 6, y0 + 6, x1 - x0 - 12, y1 - y0 - 12, lin(0, y0, 0, y1, [[0, c(woodLit, 0.06)], [1, c(wood, -0.04)]]), 2);
+  }
+  s += rect(0, wt - 8, W, 8, lin(0, wt - 8, 0, wt, [[0, c("#d6a273", 0.15)], [1, c("#8a5f40")]]), 1.5) + rect(0, wt, W, 3, "#05061a", 0, op(0.16));
+  s += rect(0, g - 14, W, 14, lin(0, g - 14, 0, g, [[0, c(woodLit, 0.1)], [1, c(woodDim)]])) + rect(0, g - 14, W, 1.4, c("#ffffff"), 0, op(0.12));
+  // The floor: boards in perspective.
+  s += rect(0, g, W, H - g, lin(0, g, 0, H, [[0, c("#a8744b")], [1, c("#7a5236")]]));
+  for (let x = -40; x < W + 40; x += 34) s += stroke(`M${n(x)} ${n(g)}l${n((x - W / 2) * 0.12)} ${n(H - g)}`, c("#5e3e28"), 0.7, op(0.5));
+  s += rect(0, g, W, 1.6, "#05061a", 0, op(0.25));
+
+  // On the wall above the wainscot: a mirror and a print.
+  s += festiveLine(p, 8, 264, wt - 116, 6);
+  s += mirror(p, 84, wt - 58, 30);
+  s += print(p, 156, wt - 102, 64, 76);
+  s += fairyLights(p, wt - 6);
+
+  // Along the foot: the dog's bed, books and a mug, the radiator, an umbrella when it rains, the plant.
+  s += sleepyDog(p, 54, g);
+  const special = festiveProp(p, 116, g, 0.7);
+  if (special) s += special;
+  else {
+    s += p.shadow(116, g + 1, 18, 2) + books(p, 100, g, [[32, 5, "#46669c"]]) + books(p, 103, g - 5.6, [[27, 4.6, "#e9c46a"]]) + books(p, 101, g - 10.8, [[30, 5, "#d9574a"]]);
+    const mx = 120;
+    const my = g - 16;
+    s += steam(p, mx - 2, my - 9, c("#ffffff"));
+    s += stroke(`M${mx + 6} ${my - 6}q4.5 0 4.5 3t-4.5 3`, c("#e4dfd3"), 1.6) + path(`M${mx - 5} ${my - 9}h11v7.5q0 2.5 -3 2.5h-5q-3 0 -3 -2.5Z`, p.h("#fbf8f1", "#cfc8b8", mx - 5, mx + 6));
+  }
+  s += radiator(p, 160, g, 52);
+  if (look.rain || look.storm) s += umbrellaStand(p, 146, g);
+  s += snakePlant(p, 244, g);
   return s;
 }

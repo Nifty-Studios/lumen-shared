@@ -46,6 +46,7 @@ const UI = [
   "code", "ruler", "zoom-in", "zoom-out", "rectangle-horizontal", "rectangle-vertical", "panel-top",
   "text-cursor-input", "save", "chevron-up", "square-dashed-bottom", "book-open-text", "text-cursor",
   "letters", "text-wrap", "between-horizontal-start", "badge-check", "paintbrush", "list-ordered",
+  "shuffle", "skip-forward", "timer",
 ];
 
 /** Offered in the page icon picker, in picker order. */

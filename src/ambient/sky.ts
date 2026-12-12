@@ -107,8 +107,9 @@ const PHASE_WORDS: Record<SkyPhase, string> = {
 
 export function computeSky(input: SkyInput = {}): SkyState {
   const now = input.now ?? Date.now();
-  const envTime = input.envTime ?? "live";
-  const envWeather = input.envWeather ?? "live";
+  // A value this version doesn't know (saved by a newer one, or a bad write) counts as live.
+  const envTime = input.envTime && input.envTime in FIXED_ALTITUDE ? input.envTime : "live";
+  const envWeather = input.envWeather && input.envWeather in FIXED_WEATHER ? input.envWeather : "live";
   const loc = input.location ?? approximateLocation(new Date(now));
 
   // --- sun & moon ---
