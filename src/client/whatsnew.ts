@@ -19,12 +19,12 @@ export type Platform = "desktop" | "phone";
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: "3.0.1",
+    version: "3.0.2",
     platform: "phone",
-    title: "Lumen 3.0.1: tidier documents",
+    title: "Lumen 3.0.2: tidier documents",
     items: [
-      { title: "Documents that look like documents", body: "Text in Documents is now a comfortable size for a phone, like Word's phone view, and it stays black on white (or white on dark glass) whatever your theme." },
-      { title: "Page breaks that work", body: "On the whole page, everything after a page break starts at the top of the next page, just like in Word." },
+      { title: "Documents that look like documents", body: "Documents now fit your phone the way Word and WPS do: the text is a comfortable size, headings keep to Word's proportions instead of filling the screen, and the words stay black on white (or white on dark glass) whatever your theme." },
+      { title: "Page breaks that work", body: "On the whole page, everything after a page break starts at the top of the next page, just like in Word, and spelling marks sit right under their words." },
       { title: "A simpler ribbon", body: "Each tab shows the buttons you use every day, and More holds the rest." },
       { title: "A little show while books open", body: "Opening a book now plays a small scene in your theme, an open book turning its pages with steam, leaves, embers or neon around it, instead of a blank screen. And the animation while a file is converted no longer jumps when it starts." },
     ],
