@@ -31,13 +31,45 @@ describe("Steam Express", () => {
   it("gives a brief sideways glance only after repeated teasing", () => {
     const story = new ReaderStory();
     story.touch(0);
-    expect(story.pose(0.5).annoyed).toBe(0);
+    expect(story.pose(0.5).glance).toBe(0);
     story.touch(0.6);
-    expect(story.pose(1.1).annoyed).toBe(0);
+    expect(story.pose(1.1).glance).toBe(0);
     story.touch(1.2);
-    expect(story.pose(1.2).annoyed).toBe(0);
-    expect(story.pose(1.8)).toMatchObject({ annoyed: 1, mess: 1, reach: 0 });
-    expect(story.pose(2.8)).toMatchObject({ annoyed: 0, mess: 1, reach: 1 });
+    expect(story.pose(1.2).glance).toBe(0);
+    expect(story.pose(1.8)).toMatchObject({ glance: 1, mess: 1, reach: 0 });
+    expect(story.pose(2.8)).toMatchObject({ glance: 0, mess: 1, reach: 1 });
+  });
+
+  it("closes quickly, holds, then opens more gradually", () => {
+    const story = new ReaderStory();
+    expect(story.pose(3.4).blink).toBe(0);
+    expect(story.pose(3.455).blink).toBeCloseTo(0.5);
+    expect(story.pose(3.54).blink).toBe(1);
+    expect(story.pose(3.665).blink).toBeCloseTo(0.5);
+    expect(story.pose(3.77).blink).toBe(0);
+  });
+
+  it("keeps the lid in place when a hair tap interrupts a blink", () => {
+    const story = new ReaderStory();
+    story.touch(0);
+    const blink = story.pose(0.94).blink;
+    story.touch(0.94);
+    expect(story.pose(0.94).blink).toBe(blink);
+    expect(story.pose(1.15).blink).toBe(0);
+  });
+
+  it("lets the glance lead the smile and reopens her eye before the hat adjustment", () => {
+    const story = new ReaderStory();
+    story.touch(0);
+    expect(story.pose(0.94)).toMatchObject({ blink: 1, smile: 0 });
+    expect(story.pose(1.2)).toMatchObject({ blink: 0, reach: 1 });
+    for (const t of [2.8, 3, 3.2]) story.touch(t);
+    expect(story.pose(3.55).glance).toBeGreaterThan(0);
+    expect(story.pose(3.55).smile).toBe(0);
+    expect(story.pose(4.1)).toMatchObject({ glance: 1, smile: 1, blink: 0 });
+    expect(story.pose(4.5)).toMatchObject({ blink: 1, smile: 1 });
+    expect(story.pose(5.2)).toMatchObject({ blink: 0, smile: 0, reach: 1 });
+    expect(story.pose(6.7)).toMatchObject({ blink: 0, smile: 0, hat: 1 });
   });
 
   it("keeps her free hand clear of the pages while she touches her lips", () => {

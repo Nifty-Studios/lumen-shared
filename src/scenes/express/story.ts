@@ -7,7 +7,8 @@ export class ReaderStory {
   edition = 0;
   private lipsAt = 11;
   private lastTap = -10;
-  private previous = { reach: 0, mess: 0, lips: 0, page: 0 };
+  private blinkAt = 3.4;
+  private previous = { blink: 0, reach: 0, mess: 0, lips: 0, page: 0 };
 
   touch(t: number) {
     if (this.taps === 3 && t - this.touched < 5.6) return;
@@ -31,7 +32,17 @@ export class ReaderStory {
     const reach = reachTarget + (1 - blend) * this.previous.reach;
     const hat = big ? hold(2.72, 3.31, 3.95, 4.52) : 0;
     const mess = (this.previous.mess + (this.taps / 3 - this.previous.mess) * up(0, 0.24)) * (1 - (big ? up(1.6, 2.95) : up(1, 1.56)));
-    const annoyed = big ? hold(0.22, 0.49, 1.1, 1.47) : 0;
+    const glance = big ? hold(0.22, 0.49, 1.1, 1.47) : 0;
+    // She notices the loose curl first. Her smile follows the
+    // glance and softens again while her fingers come up to her temple.
+    const smile = big ? hold(0.39, 0.79, 1.43, 1.98) : 0;
+    // Close for the sweep past her eye, then look back down while
+    // finishing the adjustment. The wrist may stay raised much longer.
+    const flinch = big ? hold(1.13, 1.28, 1.43, 1.74) : hold(0.78, 0.9, 0.98, 1.18);
+    if (t >= this.blinkAt + 0.36) this.blinkAt = t + 4.6 + 1.35 * Math.sin(t * 1.7);
+    const age = t - this.blinkAt;
+    const idle = ease(age / 0.11) - ease((age - 0.17) / 0.19);
+    const blink = Math.max(flinch, this.previous.blink * (1 - up(0, 0.19)), idle * (1 - hold(0, 0.17, 1.8, 2.1)));
     const tilt = big ? hold(0, 0.42, 3.35, 3.86) : 0;
     if (t >= this.turnAt + 2.65) {
       this.turnAt = t + 11 + ((this.edition * 7) % 6);
@@ -45,7 +56,7 @@ export class ReaderStory {
     const lips = ease(resting / 0.98) - ease((resting - 2.15) / 1.22) + (1 - blend) * this.previous.lips;
     const page = ease((t - this.turnAt) / 2.65);
     const interrupted = this.previous.page * (1 - blend);
-    return { lap, reach, hat, mess, tilt, annoyed, page, lips, interrupted, edition: this.edition };
+    return { lap, reach, hat, mess, tilt, glance, smile, blink, page, lips, interrupted, edition: this.edition };
   }
 }
 
