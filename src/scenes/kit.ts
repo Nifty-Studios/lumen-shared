@@ -15,6 +15,11 @@ export interface SceneLook {
   snow: boolean;
   rain: boolean;
   storm: boolean;
+  /** The weather at the carriage window. Optional for older saved stage looks. */
+  clouds?: number;
+  wind?: number;
+  fog?: number;
+  intensity?: number;
   /** The app's accent now. */
   accent: string;
   /** The sky gradient as shown (top, middle, bottom). */
@@ -65,6 +70,10 @@ export function sceneLook(sky: SkyState, theme: ThemeTokens, animated = true, ex
     snow: sky.precip === "snow",
     rain: sky.precip === "rain" || sky.precip === "drizzle" || sky.storm,
     storm: sky.storm,
+    clouds: sky.clouds,
+    wind: sky.wind,
+    fog: sky.fog,
+    intensity: sky.intensity,
     accent: theme.accent,
     sky: [theme.skyTop, theme.skyMid, theme.skyBottom],
     animated,

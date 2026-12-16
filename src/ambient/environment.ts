@@ -12,7 +12,7 @@ export type Motion = "full" | "calm" | "still";
 export type ClockFormat = "auto" | "12h" | "24h";
 
 /** A decorated look ("theme" in the app): illustrated elements around the sky. See ../scenes. */
-export type SceneId = "workstation" | "forest" | "restaurant" | "medieval" | "cyberpunk";
+export type SceneId = "workstation" | "forest" | "restaurant" | "medieval" | "cyberpunk" | "express";
 
 export interface SavedLocation {
   lat: number;
@@ -95,7 +95,7 @@ export const DEFAULT_SETTINGS: LumenSettings = {
   reminders: true,
   typingMotion: "auto",
   shuffle: false,
-  shuffleScenes: ["workstation", "forest", "restaurant", "medieval", "cyberpunk"],
+  shuffleScenes: ["workstation", "forest", "restaurant", "medieval", "cyberpunk", "express"],
   shuffleWeathers: ["clear", "cloudy", "rain", "storm", "snow", "fog"],
   shuffleMinutes: [10, 15],
 };

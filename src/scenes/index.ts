@@ -86,6 +86,18 @@ export const SCENES: Scene[] = [
     paper: ["#141726", "#0d0f1a"],
     ink: ["#e2eaf6", "#e8eefa"],
   },
+  {
+    id: "express",
+    name: "Steam Express",
+    description: "Read beside a fellow traveller as the city moves beyond the carriage window. Try tapping her curls.",
+    icon: "clock",
+    night: true,
+    accent: ["#efba7b", "#efba7b"],
+    tint: ["#292837", "#785848", "#edaf71"],
+    strength: 0.35,
+    paper: ["#241d1a", "#181516"],
+    ink: ["#fff0db", "#f5e8d6"],
+  },
 ];
 
 export const sceneOf = (id: SceneId | null | undefined): Scene | undefined => SCENES.find((s) => s.id === id);
@@ -882,7 +894,23 @@ interface Drawings {
   railWidth?: number;
 }
 
+import { expressCorner, expressTrim } from "./express/trim";
+
+// The carriage spans the whole screen. Its weather is inside the glass, and the
+// passenger occupies the rail even when the sheet is too narrow for a full rail.
 const DRAWINGS: Record<SceneId, Drawings> = {
+  express: {
+    corner: expressCorner,
+    backdrop: () => "",
+    overhead: () => "",
+    crest: () => "",
+    panel: () => "",
+    weather: () => "",
+    rail: (p, h) => expressTrim(p, 320, h),
+    railWidth: 320,
+    floor: (p, w) => expressTrim(p, w, 64),
+    perch: (p) => expressTrim(p, 120, 44),
+  },
   workstation: {
     corner: (p) => workstationCorner(p),
     overhead: workstationOverhead,

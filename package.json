@@ -18,6 +18,8 @@
     "./spell": "./src/spell/index.ts",
     "./calendar": "./src/calendar/index.ts",
     "./scenes": "./src/scenes/index.ts",
+    "./express": "./src/scenes/express/stage.ts",
+    "./express/*.png": "./src/scenes/express/*.png",
     "./tasks": "./src/tasks/index.ts",
     "./writing": "./src/writing/index.ts",
     "./compile": "./src/compile/index.ts",
