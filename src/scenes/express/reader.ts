@@ -1,3 +1,4 @@
+import { newspaper, pinch } from "./newsprint";
 import type { ReaderStory } from "./story";
 
 type Brush = CanvasRenderingContext2D;
@@ -16,7 +17,6 @@ const head = new Path2D(
 const hat = new Path2D(
   "M1332 381Q1327 366 1384 333L1388 310Q1432 280 1490 279L1527 297 1550 310 1578 346 1594 390 1579 399 1589 473 1569 468 1546 364 Q1490 323 1394 394Z",
 );
-const paper = new Path2D("M1189 555L1203 515 1225 532 1270 511 1305 591 1369 708 1291 696 1262 665 1248 655 1244 632 1253 620Z");
 const nearSleeve = new Path2D(
   "M1476 530 Q1501 457 1544 521 Q1575 541 1540 643 L1531 697 Q1512 752 1462 725 Q1442 706 1469 676 L1477 640Z",
 );
@@ -36,21 +36,21 @@ function stroke(c: Brush, path: string, ink: string, width: number) {
 
 // A wrist follows the edge of the paper, then traces a high arc to her
 // temple. Solve for the elbow so the gloved forearm stays connected.
-function arm(c: Brush, img: HTMLImageElement, x: number, y: number, lift: number, angle: number) {
-  const sx = 1511,
-    sy = 542;
+function arm(c: Brush, img: HTMLImageElement, x: number, y: number, lift: number, angle: number, sx: number, sy: number) {
   const dx = x - sx,
     dy = y - sy;
   const len = Math.max(1, Math.hypot(dx, dy));
-  const along = (len * len + 161 ** 2 - 135 ** 2) / (2 * len);
-  const bend = Math.sqrt(Math.max(0, 161 ** 2 - along ** 2));
+  const upper = 161 - 42 * lift;
+  const lower = 135 - 6 * lift;
+  const along = (len * len + upper ** 2 - lower ** 2) / (2 * len);
+  const bend = Math.sqrt(Math.max(0, upper ** 2 - along ** 2));
   const ex = sx + (dx * along + dy * bend) / len,
     ey = sy + (dy * along - dx * bend) / len;
   c.save();
   c.translate(sx, sy);
   c.rotate(Math.atan2(ey - sy, ex - sx) - 1.68);
   c.scale(1, Math.hypot(ex - sx, ey - sy) / 161);
-  c.translate(-sx, -sy);
+  c.translate(-1511, -542);
   cut(c, img, nearSleeve);
   c.restore();
   c.save();
@@ -66,64 +66,32 @@ function arm(c: Brush, img: HTMLImageElement, x: number, y: number, lift: number
   c.restore();
   cut(c, img, forearm);
   c.restore();
+  // The wrist turns with the bones of the forearm. Keep flexion within
+  // a small arc even when the elbow comes forward to reach her temple.
+  const fore = Math.atan2(y - ey, x - ex);
+  const delta = angle - fore;
+  const flex = Math.atan2(Math.sin(delta), Math.cos(delta));
+  const rotation = fore + Math.max(-0.46, Math.min(0.46, flex));
   c.save();
   c.translate(x, y);
-  c.rotate(angle - 0.31);
+  c.rotate(rotation);
+  c.fillStyle = "#d1b79e";
+  c.beginPath();
+  c.ellipse(0, 0, 15, 13, 0, 0, Math.PI * 2);
+  c.fill();
+  c.rotate(Math.PI - 0.31);
   c.translate(-1369, -664);
   cut(c, img, hand);
-  if (lift > 0.1) {
-    stroke(c, "M1355 638 Q1346 630 1342 616", "#977866", 10);
-    stroke(c, "M1355 638 Q1346 630 1342 616", "#e8d4bf", 7);
-  }
-  c.restore();
-}
-
-// Curl a sheet around its fold, projecting each narrow strip separately.
-// The underside first catches the lamp, then falls into the spine's shadow.
-function turn(c: Brush, phase: number) {
-  const a = phase * Math.PI;
-  c.save();
-  c.translate(1225, 534);
-  c.rotate(-0.45);
-  const corner = (i: number, bottom: number) => {
-    const u = i / 24,
-      arc = Math.sin(a);
-    return [
-      u * 48 * Math.cos(a) + arc * Math.sin(u * Math.PI) * 12 + bottom * 6,
-      bottom * 164 - arc * u * (bottom ? 18 : 36) - arc * Math.sin(u * Math.PI) * 14,
-    ] as const;
-  };
-  for (let i = 0; i < 24; i++) {
-    const path = new Path2D();
-    path.moveTo(...corner(i, 0));
-    path.lineTo(...corner(i + 1, 0));
-    path.lineTo(...corner(i + 1, 1));
-    path.lineTo(...corner(i, 1));
-    path.closePath();
-    const light = 60 + Math.sin((i / 24) * Math.PI + a) * 12;
-    c.fillStyle = `hsl(32 31% ${light}%)`;
-    c.strokeStyle = c.fillStyle;
-    c.lineWidth = 1;
-    c.fill(path);
-    c.stroke(path);
-  }
-  for (let y = 9; y < 148; y += 5) {
-    c.beginPath();
-    for (let i = 2; i <= 22; i++) c.lineTo(...corner(i, y / 164));
-    c.lineWidth = y < 15 ? 3 : 1;
-    c.strokeStyle = "#48352a99";
-    c.stroke();
-  }
   c.restore();
 }
 
 export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose) {
-  const { lap, reach, hat: fix, mess, tilt, page, edition } = pose;
-  const breath = 2 * Math.sin(t * 1.57);
+  const { lap, reach, hat: fix, mess, tilt, edition, lips } = pose;
+  const page = pose.page + pose.interrupted;
   const flip = Math.sin(Math.PI * page);
   c.save();
-  c.translate(0, breath * 0.6);
-  const angle = -0.71 * lap - 0.05 * flip + 0.014 * Math.sin(t * 0.97);
+
+  const angle = -0.64 * lap - 0.095 * lips - 0.05 * flip + 0.014 * Math.sin(t * 0.97);
   c.save();
   const farX = 1350 - 78 * Math.cos(angle) + 44 * Math.sin(angle);
   const farY = 693 - 78 * Math.sin(angle) - 44 * Math.cos(angle);
@@ -151,17 +119,38 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
   c.drawImage(img, 1220, 745, 163, 107, 1360, 620, 165, 127);
   c.restore();
   cut(c, img, skirt);
-  cut(c, img, bodice);
-  stroke(c, "M1415 659L1516 672", "#39241d", 17);
-  c.strokeStyle = "#cf974c";
-  c.lineWidth = 3;
-  c.strokeRect(1433, 654, 15, 18);
+  // Pivot at the belt. Chest expansion lifts the shoulder and carries the
+  // collar, face and hat together, with a smaller delayed nod at the neck.
+  const cycle = t * 1.36 + 0.12 * Math.sin(0.67 * t);
+  const inhale = 0.5 - 0.5 * Math.cos(cycle);
+  const rise = 5.6 * inhale;
+  const sway = 2 * Math.sin(0.79 * t) - 3 * inhale - 5 * lips;
+  const sx = 1511 + sway,
+    sy = 542 - rise * 0.7;
   c.save();
-  c.translate(1485, 476);
-  c.rotate(0.09 * reach - 0.04 * flip + 0.013 * Math.sin(t * 0.87));
-  c.translate(-1485, -476 + breath);
+  c.translate(1482 + sway, 662);
+  c.scale(1 + 0.023 * inhale, 1 + rise / 190);
+  c.translate(-1482, -662);
+  c.fillStyle = "#9a5938";
+  c.fill(new Path2D("M1455 425L1506 419 1512 471 1463 490Z"));
+  cut(c, img, bodice);
+  // Keep the cap of the sleeve seated on the shoulder as the elbow swings.
+  c.save();
+  c.beginPath();
+  c.ellipse(1508, 546, 40, 44, 0, 0, Math.PI * 2);
+  c.clip();
+  c.drawImage(img, 0, 0);
+  c.restore();
+  c.save();
+  c.translate(1480, 452);
+  const nod = 0.026 * reach - 0.034 * flip + 0.012 * Math.sin(cycle - 0.55) - 0.035 * lips;
+  c.rotate(nod);
+  c.translate(-1480, -452);
+  // Keep an unbroken mass of hair under the hat when the brim tips up.
+  c.fillStyle = "#301b17";
+  c.fill(new Path2D("M1386 381Q1380 326 1467 316Q1556 312 1555 397L1515 421Z"));
   cut(c, img, head);
-  if (t % 5.7 > 0.19 && !reach) {
+  if (t % 5.7 > 0.16 && reach < 0.85) {
     stroke(c, "M1401 403q7 6 16 -1", "#4a251d", 3);
     c.fillStyle = "#e9b07a";
     c.fillRect(1404, 405, 2, 2);
@@ -173,8 +162,8 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
     // Ringlets spring free from the pins at the temple and nape.
     for (let i = 0; i < 16; i++) {
       const back = i % 2 === 0;
-      const x = back ? 1519 + i * 1.4 : 1419 + i * 1.65;
-      const y = back ? 404 : 366;
+      const x = back ? 1510 + i * 1.4 : 1431 + i * 1.65;
+      const y = back ? 389 : 366;
       const wave = mess * (8 + Math.sin(i + t * 4) * 3);
       const d = new Path2D();
       d.moveTo(x, y);
@@ -182,7 +171,7 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
         const u = k / 46;
         d.lineTo(
           x + (back ? 1 : -1) * mess * u * (back ? 21 + i * 1.7 : 10 + i * 0.72) + wave * Math.sin(u * 12 + i) * u,
-          y + u * mess * (72 + 37 * Math.sin(i * 3.7)),
+          y + u * mess * (75 + 23 * Math.sin(i * 3.7)),
         );
       }
       c.lineCap = "round";
@@ -194,44 +183,36 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
       c.stroke(d);
     }
   }
-  c.translate(1460, 352 - tilt * 9 - fix * 7);
-  c.rotate(tilt * 0.15 + fix * 0.035 * Math.sin(t * 15));
+  c.translate(1460, 352 - tilt * 2 - fix * 2);
+  c.rotate(tilt * 0.065 + fix * 0.018 * Math.sin(t * 9));
   c.translate(-1460, -352);
   cut(c, img, hat);
   c.restore();
+  cut(c, img, new Path2D("M1454 475L1513 453 1521 483 1461 500Z"));
+  c.restore();
+  stroke(c, "M1415 659L1516 672", "#39241d", 17);
+  c.strokeStyle = "#cf974c";
+  c.lineWidth = 3;
+  c.strokeRect(1433, 654, 15, 18);
 
   c.save();
   c.translate(1350, 693);
   c.rotate(angle);
   c.translate(-1350, -693);
-  cut(c, img, paper);
-  // The print continues underneath the thumb.
-  c.save();
-  c.clip(paper);
-  c.translate(1298, 624);
-  c.rotate(-0.4);
-  c.fillStyle = "#927a61";
-  c.fillRect(0, 0, 40, 70);
-  for (let i = 0; i < 17; i++) stroke(c, `M3 ${i * 4 + 2}h${34 - (i % 4)}`, "#574639", 1.8);
-  c.restore();
-  if (edition % 2) {
-    c.save();
-    c.translate(1244, 542);
-    c.rotate(-0.44);
-    c.fillStyle = "#ba9f80";
-    c.fillRect(0, 0, 27, 46);
-    c.fillStyle = "#5f5145";
-    for (let i = 0; i < 10; i++) c.fillRect(2, 2 + i * 4, 20 + (i % 4), i ? 1 : 3);
-    c.restore();
-  }
-  if (flip > 0.001) turn(c, page);
+  newspaper(c, page, edition, t);
   c.restore();
 
-  const gripX = 1350 + 19 * Math.cos(angle) + 29 * Math.sin(angle);
-  const gripY = 693 + 19 * Math.sin(angle) - 29 * Math.cos(angle);
-  const sweep = Math.sin(reach * Math.PI);
-  const x = gripX + (1490 + 29 * Math.sin(t * 4) * (1 - fix) - gripX) * reach - 45 * sweep - 65 * flip - 51 * fix;
-  const y = gripY + (443 - gripY) * reach - 67 * fix - 52 * flip;
-  arm(c, img, x, y, reach, 0.31 + reach * 1.03 + angle * (1 - reach) + flip * 0.6);
+  const [px, py] = pinch(page, t);
+  const gripX = 1350 + (px - 1350) * Math.cos(angle) - (py - 693) * Math.sin(angle);
+  const gripY = 693 + (px - 1350) * Math.sin(angle) + (py - 693) * Math.cos(angle);
+  const lift = reach + lips;
+  const sweep = Math.sin(lift * Math.PI);
+  // Sweep the loose curl back, then settle the front edge of the hat.
+  const comb = 1 - mess;
+  const templeX = 1417 + 40 * comb - 51 * fix;
+  const templeY = 462 - 18 * comb - 47 * fix;
+  const x = gripX * (1 - lift) + (templeX + sway) * reach + (1393 + sway) * lips - 50 * sweep;
+  const y = gripY * (1 - lift) + (templeY - rise) * reach + (505 - rise) * lips;
+  arm(c, img, x, y, lift, Math.PI + 0.38 + angle * (1 - lift) + 1.6 * reach + 1.26 * lips, sx, sy);
   c.restore();
 }

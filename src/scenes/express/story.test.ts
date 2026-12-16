@@ -1,3 +1,4 @@
+import { leaf, pinch } from "./newsprint";
 import { describe, expect, it } from "vitest";
 import { ReaderStory } from "./story";
 
@@ -25,5 +26,44 @@ describe("Steam Express", () => {
     expect(story.pose(4.1)).toMatchObject({ reach: 1, hat: 1, lap: 1, mess: 0 });
     expect(story.pose(6.5)).toMatchObject({ reach: 0, lap: 0, hat: 0, tilt: 0, mess: 0 });
     expect(story.pose(12).page).toBeGreaterThan(0);
+  });
+
+  it("keeps her free hand clear of the pages while she touches her lips", () => {
+    const story = new ReaderStory();
+    let touches = 0,
+      resting = false;
+    for (let i = 0; i < 3000; i++) {
+      const pose = story.pose(i / 25);
+      if (pose.lips > 0) {
+        expect(pose.page).toBe(0);
+        if (!resting) touches++;
+      }
+      resting = pose.lips > 0;
+    }
+    expect(touches).toBeGreaterThan(1);
+    expect(touches).toBeLessThan(story.edition);
+  });
+
+  it("eases out of an interrupted gesture instead of snapping to the paper", () => {
+    const story = new ReaderStory();
+    const pose = story.pose(12);
+    story.touch(12);
+    expect(story.pose(12).lips).toBe(pose.lips);
+    expect(story.pose(12.5).lips).toBe(0);
+    story.touch(13);
+    const reach = story.pose(14).reach;
+    story.touch(14);
+    expect(story.pose(14).reach).toBe(reach);
+  });
+
+  it("keeps both ends of the crease pinned and returns the grip to the same edge", () => {
+    for (let step = 0; step <= 100; step++) {
+      const phase = step / 100;
+      expect(leaf(0, 0, phase, 7)).toEqual([1222, 534]);
+      expect(leaf(0, 1, phase, 7)).toEqual([1321, 707]);
+      expect(pinch(phase, 7).every(Number.isFinite)).toBe(true);
+    }
+    expect(pinch(1, 7)[0]).toBeCloseTo(pinch(0, 7)[0]);
+    expect(pinch(1, 7)[1]).toBeCloseTo(pinch(0, 7)[1]);
   });
 });
