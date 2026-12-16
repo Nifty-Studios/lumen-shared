@@ -31,6 +31,7 @@ export class ReaderStory {
     const reach = reachTarget + (1 - blend) * this.previous.reach;
     const hat = big ? hold(2.72, 3.31, 3.95, 4.52) : 0;
     const mess = (this.previous.mess + (this.taps / 3 - this.previous.mess) * up(0, 0.24)) * (1 - (big ? up(1.6, 2.95) : up(1, 1.56)));
+    const annoyed = big ? hold(0.22, 0.49, 1.1, 1.47) : 0;
     const tilt = big ? hold(0, 0.42, 3.35, 3.86) : 0;
     if (t >= this.turnAt + 2.65) {
       this.turnAt = t + 11 + ((this.edition * 7) % 6);
@@ -44,7 +45,7 @@ export class ReaderStory {
     const lips = ease(resting / 0.98) - ease((resting - 2.15) / 1.22) + (1 - blend) * this.previous.lips;
     const page = ease((t - this.turnAt) / 2.65);
     const interrupted = this.previous.page * (1 - blend);
-    return { lap, reach, hat, mess, tilt, page, lips, interrupted, edition: this.edition };
+    return { lap, reach, hat, mess, tilt, annoyed, page, lips, interrupted, edition: this.edition };
   }
 }
 

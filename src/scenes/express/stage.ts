@@ -1,5 +1,6 @@
 import type { SceneLook } from "../kit";
-import { city, steam } from "./city";
+import { city } from "./city";
+import { steam } from "./traffic";
 import { passenger } from "./reader";
 import { ReaderStory } from "./story";
 
@@ -36,7 +37,7 @@ export function board(canvas: HTMLCanvasElement, empty: string, reader: string, 
   function draw() {
     const look = options.look;
     c.drawImage(cabin, 0, 0, 1672, 941);
-    city(c, look, t);
+    city(c, look, t, woman);
     steam(c, 628, 716, t, 10, 16);
     passenger(c, woman, t, story.pose(t));
     const night = 1 - look.daylight;

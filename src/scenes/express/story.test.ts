@@ -28,6 +28,18 @@ describe("Steam Express", () => {
     expect(story.pose(12).page).toBeGreaterThan(0);
   });
 
+  it("gives a brief sideways glance only after repeated teasing", () => {
+    const story = new ReaderStory();
+    story.touch(0);
+    expect(story.pose(0.5).annoyed).toBe(0);
+    story.touch(0.6);
+    expect(story.pose(1.1).annoyed).toBe(0);
+    story.touch(1.2);
+    expect(story.pose(1.2).annoyed).toBe(0);
+    expect(story.pose(1.8)).toMatchObject({ annoyed: 1, mess: 1, reach: 0 });
+    expect(story.pose(2.8)).toMatchObject({ annoyed: 0, mess: 1, reach: 1 });
+  });
+
   it("keeps her free hand clear of the pages while she touches her lips", () => {
     const story = new ReaderStory();
     let touches = 0,

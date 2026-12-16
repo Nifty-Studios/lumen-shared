@@ -1,4 +1,5 @@
 import { dayPart, rng, type SceneLook } from "../kit";
+import { glow, traffic } from "./traffic";
 
 type Pen = CanvasRenderingContext2D;
 const rand = rng(1893);
@@ -11,96 +12,49 @@ function box(c: Pen, color: string, x: number, y: number, w: number, h: number) 
   c.fillRect(Math.round(x), Math.round(y), w, h);
 }
 
-export function steam(c: Pen, x: number, y: number, t: number, drift: number, size: number) {
-  c.save();
-  for (let i = 0; i < 14; i++) {
-    const u = (t * 0.32 + i / 14) % 1;
-    const r = size * (0.19 + u * 0.8);
-    c.fillStyle = `rgba(232,221,209,${0.23 * (1 - u)})`;
-    c.beginPath();
-    c.arc(x + u * drift + Math.sin(u * 9 + t * 2) * r * 0.65, y - u * size * 4, r, 0, Math.PI * 2);
-    c.fill();
+// Light pools follow the gas lamps on the quay and the glass station roof.
+const lamps = [
+  [474, 402],
+  [540, 405],
+  [646, 403],
+  [747, 404],
+  [879, 404],
+  [965, 402],
+  [1068, 454],
+  [1094, 457],
+  [1130, 463],
+  [1169, 472],
+  [1200, 475],
+  [1245, 422],
+  [1270, 445],
+  [1312, 490],
+  [1352, 494],
+  [1387, 499],
+] as const;
+function river(c: Pen, t: number, night: number) {
+  for (let i = 0; i < 220; i++) {
+    const p = drops[i]!;
+    const x = 866 + 492 * p.x;
+    const shore = 455 + Math.max(0, x - 1016) * 0.17;
+    const y = shore + (571 - shore) * p.y;
+    if (x < 965 && y > 508 + (x - 866) * 0.55) continue;
+    const phase = t * (1 + p.speed) + i * 29;
+    const glint = 0.5 + 0.5 * Math.sin(phase);
+    c.fillStyle = `rgba(208,222,235,${(0.35 - night * 0.2) * glint})`;
+    c.fillRect(x + 3 * Math.sin(phase * 0.7), y, 2 + p.y * 7, 0.8);
   }
-  c.restore();
+  for (const x of [880, 892, 942, 1055, 1080, 1092, 1132, 1140, 1171, 1204, 1255, 1312, 1354]) {
+    const shore = 458 + Math.max(0, x - 1016) * 0.17;
+    for (let i = 0; i < 15; i++) {
+      const a = t * 2.7 + x + i * 5;
+      const length = (0.6 + 0.4 * Math.cos(a)) * (3 + i * 0.45);
+      c.fillStyle = `rgba(255,190,108,${(0.28 + night * 0.3) * (1 - i / 17)})`;
+      c.fillRect(x - length / 2 + Math.sin(a * 0.67) * 3, shore + i * 6, length, 1.4);
+    }
+  }
 }
 
-function railway(c: Pen, t: number) {
-  c.save();
-  c.beginPath();
-  c.rect(425, 335, 387, 83);
-  c.clip();
-  const x = 425 + ((t + 7) % 33) * 39;
-  for (let i = 1; i <= 5; i++) {
-    const left = x - 62 - i * 65;
-    box(c, "#201e25", left, 397, 62, 17);
-    box(c, "#804538", left, 400, 62, 11);
-    box(c, "#594945", left + 3, 395, 56, 2);
-    for (let j = 0; j < 8; j++) box(c, "#ffd18b", left + 4 + j * 7, 401, 4, 6);
-    box(c, "#201d24", left + 5, 414, 11, 4);
-    box(c, "#201d24", left + 45, 414, 11, 4);
-  }
-  box(c, "#201d24", x - 62, 401, 56, 12);
-  box(c, "#201d24", x - 64, 394, 20, 13);
-  box(c, "#ffc471", x - 60, 397, 6, 7);
-  box(c, "#151721", x - 19, 391, 6, 11);
-  box(c, "#271d23", x - 21, 390, 10, 3);
-  box(c, "#a7623d", x - 62, 410, 60, 2);
-  box(c, "#ffe798", x - 6, 405, 4, 4);
-  for (let i = 0; i < 5; i++) {
-    c.beginPath();
-    c.arc(x - 12 - i * 11, 413, 5, 0, Math.PI * 2);
-    c.fillStyle = "#1d1820";
-    c.fill();
-    c.strokeStyle = "#985c38";
-    c.lineWidth = 1;
-    c.stroke();
-  }
-  steam(c, x - 16, 389, t, -125, 14);
-  c.restore();
-}
-
-function traffic(c: Pen, t: number) {
-  railway(c, t);
-  // Tug and wake on the Thames.
-  const x = 1450 - ((t + 21) % 70) * 12;
-  if (x > 840) {
-    const y = 464 + (x - 840) * 0.156;
-    for (let i = 1; i < 16; i++) box(c, "#e5e4dd77", x + 18 + i * 5, y + Math.sin(i + t * 3) * i * 0.37, 5, 1);
-    box(c, "#29252a", x - 16, y - 6, 41, 7);
-    box(c, "#442f27", x - 21, y - 9, 48, 4);
-    box(c, "#ac8251", x - 7, y - 16, 13, 7);
-    box(c, "#362928", x - 9, y - 18, 17, 2);
-    box(c, "#ffe096", x - 5, y - 15, 5, 4);
-    box(c, "#3a2926", x + 10, y - 22, 5, 14);
-    steam(c, x + 13, y - 23, t, 27, 6);
-  }
-  // Mooring fins, ribbed envelope and gondola.
-  c.save();
-  c.translate(330 + ((t + 37) % 123) * 10, 206 + 13 * Math.sin(t / 10));
-  c.fillStyle = "#463638";
-  c.fill(new Path2D("M-41 0L-66 -23L-62 0L-66 19Z"));
-  const skin = c.createLinearGradient(0, -18, 0, 18);
-  skin.addColorStop(0, "#d79960");
-  skin.addColorStop(0.42, "#846455");
-  skin.addColorStop(1, "#292737");
-  c.fillStyle = skin;
-  c.beginPath();
-  c.ellipse(0, 0, 57, 18, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = "#392d32";
-  c.lineWidth = 2;
-  c.stroke();
-  for (let i = -4; i <= 4; i++) {
-    c.beginPath();
-    c.ellipse(11 * i, 0, 4, 18 * Math.sqrt(1 - (i * 0.2) ** 2), 0, -Math.PI / 2, Math.PI / 2);
-    c.stroke();
-  }
-  box(c, "#362226", -20, 18, 36, 6);
-  box(c, "#ffca75", -14, 20, 19, 2);
-  c.restore();
-}
-
-export function city(c: Pen, look: SceneLook, t: number) {
+export function city(c: Pen, look: SceneLook, t: number, img: HTMLImageElement) {
   const night = 1 - look.daylight;
   const hour = dayPart(look);
   c.save();
@@ -121,24 +75,26 @@ export function city(c: Pen, look: SceneLook, t: number) {
   if (night > 0.15) {
     c.save();
     c.globalAlpha = night;
-    for (let i = 0; i < 114; i++) {
-      const p = drops[i]!;
-      if ((hour === "midnight" && i % 3) || Math.sin(t * 0.34 + i * 3.73) > 0.97) continue;
-      box(c, i % 3 ? "#ffb562" : "#ffe5a6", 438 + p.x * 940, 359 + p.y * 50, 2, 3);
+    for (const [x, y] of lamps) {
+      glow(c, x, y, y < 420 ? 8 : 12, hour === "midnight" ? 0.28 : 0.48);
     }
-    const glow = c.createRadialGradient(1137, 291, 7, 1137, 291, 35);
-    glow.addColorStop(0, "#ffc55d88");
-    glow.addColorStop(1, "#ffc45d00");
-    c.fillStyle = glow;
-    c.fillRect(1100, 256, 76, 72);
+    glow(c, 1141, 291, 42, 0.6);
     const clock = new Date();
-    for (const x of [1130, 1154]) {
-      c.fillStyle = "#f7cb82";
+    for (const x of [1131, 1154]) {
+      c.fillStyle = "#f7cb82bf";
       c.beginPath();
       c.ellipse(x, 291, 6, 8, 0, 0, Math.PI * 2);
       c.fill();
-      c.strokeStyle = "#473539";
-      c.lineWidth = 1.3;
+      c.strokeStyle = "#624337";
+      c.lineWidth = 0.65;
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        c.beginPath();
+        c.moveTo(x + Math.sin(a) * 4.8, 291 + Math.cos(a) * 6.5);
+        c.lineTo(x + Math.sin(a) * 5.8, 291 + Math.cos(a) * 7.7);
+        c.stroke();
+      }
+      c.lineWidth = 1.05;
       for (const a of [clock.getMinutes() / 60, (clock.getHours() + clock.getMinutes() / 60) / 12]) {
         c.beginPath();
         c.moveTo(x, 291);
@@ -149,14 +105,10 @@ export function city(c: Pen, look: SceneLook, t: number) {
     c.restore();
   }
   const wind = look.wind ?? 0.25;
-  steam(c, 1294, 258, t, -40 - wind * 92, 17);
-  steam(c, 1332, 333, t + 2, -37 - wind * 65, 12);
-  steam(c, 728, 280, t + 1, -35 - wind * 80, 10);
-  for (let i = 0; i < 64; i++) {
-    const p = drops[i]!;
-    box(c, i % 3 ? "#e6edfc55" : "#ffba6c88", 962 + p.x * 190 + 4 * Math.sin(t * 2 + i), 465 + p.y * 109, 1 + Math.floor(p.speed * 5), 1);
-  }
-  traffic(c, t);
+  river(c, t, night);
+  traffic(c, img, look, t);
+  if (hour === "golden" || hour === "morning") box(c, "#ffa66410", 420, 130, 1010, 450);
+  if (look.storm) box(c, "#20263c26", 420, 130, 1010, 450);
   if (look.fog) {
     box(c, `rgba(176,175,181,${look.fog * 0.54})`, 420, 130, 1010, 450);
     for (let i = 0; i < 4; i++) {
@@ -170,35 +122,70 @@ export function city(c: Pen, look: SceneLook, t: number) {
   }
   if (look.rain || look.snow) {
     const count = Math.round(95 + (look.intensity ?? 0.5) * 310);
-    c.strokeStyle = look.snow ? "#faf6efcf" : "#dddffe70";
-    c.lineWidth = look.snow ? 2.8 : 1.3;
-    c.beginPath();
-    for (const { x, y, speed } of drops.slice(0, count)) {
-      const u = (y + t * speed * (look.snow ? 0.094 : 1.05)) % 1;
-      const a = 408 + ((x + 2 - u * wind * 0.17 + Math.sin(u * 6 + x * 67) * (look.snow ? 0.02 : 0)) % 1) * 1040;
-      const b = 126 + u * 460;
-      c.moveTo(a, b);
-      c.lineTo(a - (look.snow ? 1 : 4 * wind), b + (look.snow ? 2 : 13 * speed));
-    }
-    c.stroke();
-    if (look.rain)
-      for (const d of drops.slice(0, 85)) {
-        const x = 428 + d.x * 990,
-          y = 135 + ((d.y + t * 0.024 * d.speed) % 1) * 430;
-        box(c, "#12121a70", x, y, 3, 5);
-        box(c, "#efe9e4b0", x, y, 1, 3);
+    c.lineCap = "round";
+    for (let depth = 0; depth < 3; depth++) {
+      const near = depth / 2;
+      c.strokeStyle = look.snow ? `rgba(242,245,254,${0.51 + near * 0.37})` : `rgba(211,218,236,${0.16 + near * 0.17})`;
+      c.lineWidth = look.snow ? 1.2 + near * 1.7 : 0.5 + near * 0.48;
+      c.beginPath();
+      for (let i = depth; i < count; i += 3) {
+        const { x, y, speed } = drops[i]!;
+        const u = (y + t * speed * (look.snow ? 0.071 : 0.78) * (0.75 + near * 0.55)) % 1;
+        const a = 408 + ((x + 2 - u * wind * 0.17 + Math.sin(u * 6 + x * 67) * (look.snow ? 0.02 : 0)) % 1) * 1040;
+        const b = 126 + u * 460;
+        const length = look.snow ? 0.45 : (7 + near * 8) * speed;
+        c.moveTo(a, b);
+        c.lineTo(a - length * wind * 0.38, b + length);
       }
+      c.stroke();
+    }
+    if (look.rain) rainGlass(c, t, count);
     if (look.snow) {
-      box(c, "#ebe9e3be", 425, 566, 990, 12);
-      box(c, "#ebe9e3af", 426, 417, 380, 3);
-      c.strokeStyle = "#f5f4fad9";
-      c.lineWidth = 3;
-      c.stroke(
-        new Path2D(
-          "M478 507L522 493 578 494 615 483 645 485 M715 530L768 508 826 505 M1215 441 Q1241 374 1299 394 M1279 446Q1301 399 1336 405 M1061 342H1110",
-        ),
-      );
+      c.fillStyle = `rgba(215,224,237,${0.65 - night * 0.31})`;
+      c.fill(snowCaps);
+      c.strokeStyle = `rgba(248,248,255,${0.78 - night * 0.33})`;
+      c.lineWidth = 1.5;
+      c.stroke(snowRidges);
     }
   }
   c.restore();
+}
+
+// The front roofs are close enough to catch a visible dusting. Leave
+// channels between the roof tiles and break the snow around the stacks.
+const snowCaps = new Path2D(
+  "M486 491L541 496 567 521 531 525Z M567 491L608 488 633 513 590 516Z M713 516L750 511 784 536 756 540Z M774 508L827 504 856 524 792 532Z M472 569Q532 567 579 572T763 570Q832 568 923 572T1159 570Q1270 568 1375 572V578H472Z",
+);
+const snowRidges = new Path2D(
+  "M427 417L814 415 M479 496L486 491 542 496 M568 491L608 488 641 514 M717 516L750 510 M777 508L830 503 851 522 M1200 411Q1213 373 1258 386L1282 389 M1238 430Q1250 397 1295 412 M1274 453L1284 444 1310 443 M1334 442L1350 441 1365 459",
+);
+
+function rainGlass(c: Pen, t: number, count: number) {
+  // Surface tension holds the little beads still. Heavier drops accelerate
+  // intermittently and leave a thin track that catches the light.
+  for (let i = 0; i < count; i++) {
+    const d = drops[i]!;
+    const sliding = i % 5 === 0;
+    const r = sliding ? d.speed * 1.32 : d.speed * 0.68;
+    const clock = t * d.speed * 0.027 + d.y;
+    const u = sliding ? (clock - 0.038 * Math.sin(clock * Math.PI * 8)) % 1 : d.y;
+    const x = 427 + d.x * 991 + (sliding ? Math.sin(21 * u + i) * 1.6 : 0);
+    const y = 128 + u * 452;
+    if (sliding) {
+      c.lineWidth = r * 0.85;
+      c.strokeStyle = "#c6dbfe3f";
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + 1, y - 8, x - 1, y - 22 * d.speed);
+      c.stroke();
+    }
+    c.fillStyle = "#121b3270";
+    c.beginPath();
+    c.ellipse(x, y, r, r * (sliding ? 1.85 : 1.23), 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#f6f4eacc";
+    c.beginPath();
+    c.ellipse(x - r * 0.3, y - r * 0.58, r * 0.52, r * 0.65, 0, 0, Math.PI * 2);
+    c.fill();
+  }
 }

@@ -11,11 +11,13 @@ const forearm = new Path2D("M1369 650 L1448 681 1435 716 1362 681Z");
 const hand = new Path2D(
   "M1379 650 Q1354 620 1310 626L1306 632 1331 641 1315 640 1313 646 1339 653 1321 651 1320 659 1343 665 1329 663 1331 671 1370 684Z",
 );
+// The whole profile, including the temple and eyebrow, belongs to the
+// head. The inner edge of the brim overlaps only shadowed hair.
 const head = new Path2D(
-  "M1384 383L1394 356 1460 331 1547 344 1562 383 1561 418 1538 436 1517 439 1514 469 1466 488 1454 453 Q1416 478 1411 450 L1406 443 1406 433 1393 426 1402 415 1392 390Z",
+  "M1369 370 Q1379 351 1414 346 L1465 345 1547 356 Q1562 400 1544 423 Q1541 442 1502 443 L1514 469 1463 490 1452 453 Q1414 478 1413 453 L1408 450 1408 444 Q1399 444 1401 434 L1392 431 Q1390 429 1394 424 Q1402 411 1393 405 Q1384 403 1375 394 Q1366 388 1369 370Z",
 );
 const hat = new Path2D(
-  "M1332 381Q1327 366 1384 333L1388 310Q1432 280 1490 279L1527 297 1550 310 1578 346 1594 390 1579 399 1589 473 1569 468 1546 364 Q1490 323 1394 394Z",
+  "M1331 381 Q1324 362 1378 337 L1386 311 Q1425 284 1487 279 Q1512 277 1519 292 L1530 293 1546 307 1543 325 Q1589 330 1579 363 Q1609 383 1579 399 L1586 453 1580 450 1591 496 1577 488 1566 498 1565 449 1553 459 1558 399 1547 400 1544 366 Q1479 338 1393 351 Q1362 364 1369 392 Q1339 386 1331 381Z",
 );
 const nearSleeve = new Path2D(
   "M1476 530 Q1501 457 1544 521 Q1575 541 1540 643 L1531 697 Q1512 752 1462 725 Q1442 706 1469 676 L1477 640Z",
@@ -32,6 +34,61 @@ function stroke(c: Brush, path: string, ink: string, width: number) {
   c.lineWidth = width;
   c.strokeStyle = ink;
   c.stroke(new Path2D(path));
+}
+
+// The natural downcast eye is already painted into the portrait. Only
+// cover the lashes during a blink or when she looks up from the page.
+function expression(c: Brush, t: number, annoyed: number, reach: number) {
+  const blink = Math.max(0, 1 - Math.abs((t % 5.7) - 0.11) / 0.11, (reach - 0.85) / 0.15);
+  if (!annoyed && !blink) return;
+  c.save();
+  c.lineCap = "round";
+  const strength = Math.max(annoyed, blink);
+  c.globalAlpha = Math.min(1, strength * 3);
+  const skin = c.createRadialGradient(1409, 405, 8, 1409, 405, 14);
+  skin.addColorStop(0, "#ac603f");
+  skin.addColorStop(1, "#af624000");
+  c.fillStyle = skin;
+  c.fillRect(1398, 393, 25, 23);
+  if (annoyed > 0) {
+    c.globalAlpha = annoyed;
+    const flush = c.createRadialGradient(1422, 420, 1, 1422, 420, 15);
+    flush.addColorStop(0, "#e24c3290");
+    flush.addColorStop(1, "#c8372500");
+    c.fillStyle = flush;
+    c.fillRect(1407, 405, 30, 30);
+    // A knitted inner brow, upward glance and a pursed lower lip.
+    stroke(c, "M1396 398Q1403 389 1416 388", "#311914", 3);
+    c.globalAlpha = Math.min(1, annoyed * 3);
+    c.save();
+    c.translate(1409, 403);
+    c.scale(1, 0.15 + 0.85 * annoyed);
+    c.translate(-1409, -403);
+    c.fillStyle = "#e2b48d";
+    const eye = new Path2D("M1401 403Q1408 398 1418 399Q1411 410 1401 403");
+    c.fill(eye);
+    c.clip(eye);
+    c.fillStyle = "#371f19";
+    c.beginPath();
+    c.ellipse(1406, 402, 3.6, 3.8, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#ffedd3";
+    c.fillRect(1405, 400, 1.6, 1.6);
+    c.restore();
+    c.globalAlpha = annoyed;
+    stroke(c, "M1403 442q5 -3 11 1", "#601f17", 2.3);
+    stroke(c, "M1405 444l4 0", "#e5845d", 1.5);
+  }
+  // Keep one continuous lash line even when the reaching blink and
+  // the end of her glance overlap on the same frame.
+  c.globalAlpha = Math.min(1, strength * 3);
+  c.strokeStyle = "#2a1615";
+  c.lineWidth = 2.1;
+  c.beginPath();
+  c.moveTo(1401 - 2 * annoyed, 405 - 3 * annoyed);
+  c.quadraticCurveTo(1409, 408 - 9 * annoyed, 1418, 399 - annoyed);
+  c.stroke();
+  c.restore();
 }
 
 // A wrist follows the edge of the paper, then traces a high arc to her
@@ -75,10 +132,13 @@ function arm(c: Brush, img: HTMLImageElement, x: number, y: number, lift: number
   c.save();
   c.translate(x, y);
   c.rotate(rotation);
-  c.fillStyle = "#d1b79e";
+  c.save();
   c.beginPath();
   c.ellipse(0, 0, 15, 13, 0, 0, Math.PI * 2);
-  c.fill();
+  c.clip();
+  c.rotate(Math.PI - 0.36);
+  c.drawImage(img, 1385, 660, 24, 26, -16, -15, 32, 30);
+  c.restore();
   c.rotate(Math.PI - 0.31);
   c.translate(-1369, -664);
   cut(c, img, hand);
@@ -131,8 +191,8 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
   c.translate(1482 + sway, 662);
   c.scale(1 + 0.023 * inhale, 1 + rise / 190);
   c.translate(-1482, -662);
-  c.fillStyle = "#9a5938";
-  c.fill(new Path2D("M1455 425L1506 419 1512 471 1463 490Z"));
+  c.fillStyle = "#552d20";
+  c.fill(new Path2D("M1455 425L1504 419 1510 471 1463 490Z"));
   cut(c, img, bodice);
   // Keep the cap of the sleeve seated on the shoulder as the elbow swings.
   c.save();
@@ -148,44 +208,44 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
   c.translate(-1480, -452);
   // Keep an unbroken mass of hair under the hat when the brim tips up.
   c.fillStyle = "#301b17";
-  c.fill(new Path2D("M1386 381Q1380 326 1467 316Q1556 312 1555 397L1515 421Z"));
+  c.fill(new Path2D("M1365 389Q1359 326 1467 316Q1556 312 1555 397L1515 421 1385 396Z"));
   cut(c, img, head);
-  if (t % 5.7 > 0.16 && reach < 0.85) {
-    stroke(c, "M1401 403q7 6 16 -1", "#4a251d", 3);
-    c.fillStyle = "#e9b07a";
-    c.fillRect(1404, 405, 2, 2);
-  } else {
-    stroke(c, "M1401 403q7 6 16 -1", "#b26440", 6);
-    stroke(c, "M1400 404q9 6 17 -2", "#351b1b", 2);
-  }
+  expression(c, t, pose.annoyed, reach);
   if (mess > 0) {
     // Ringlets spring free from the pins at the temple and nape.
     for (let i = 0; i < 16; i++) {
       const back = i % 2 === 0;
-      const x = back ? 1510 + i * 1.4 : 1431 + i * 1.65;
-      const y = back ? 389 : 366;
+      const x = back ? 1510 + i * 1.4 : 1435 + i * 1.7;
+      const y = back ? 389 + 3 * Math.sin(i) : 369 + 6 * Math.cos(i);
       const wave = mess * (8 + Math.sin(i + t * 4) * 3);
-      const d = new Path2D();
-      d.moveTo(x, y);
-      for (let k = 1; k <= 46; k++) {
-        const u = k / 46;
-        d.lineTo(
-          x + (back ? 1 : -1) * mess * u * (back ? 21 + i * 1.7 : 10 + i * 0.72) + wave * Math.sin(u * 12 + i) * u,
-          y + u * mess * (75 + 23 * Math.sin(i * 3.7)),
-        );
+      const length = mess * (75 + 23 * Math.sin(i * 3.7));
+      const lock = new Path2D();
+      const glint = new Path2D();
+      for (let k = 0; k <= 92; k++) {
+        const u = 1 - Math.abs(k - 46) / 46;
+        const turn = u * (11 + i * 0.3) + i;
+        const centre = x + (back ? 1 : -1) * mess * u * (back ? 21 + i * 1.7 : 10 + i * 0.72) + wave * Math.sin(turn) * u;
+        const width = mess * (2.7 + 1.2 * Math.cos(turn)) * (1 - u * u);
+        lock.lineTo(centre + (k < 46 ? -width : width), y + u * length);
+        if (k < 46) glint.lineTo(centre - width * 0.33, y + u * length);
       }
-      c.lineCap = "round";
-      c.strokeStyle = "#251311";
-      c.lineWidth = 6 * mess;
-      c.stroke(d);
-      c.strokeStyle = i % 3 ? "#6e3825" : "#a4562f";
-      c.lineWidth = 1.2 * mess;
-      c.stroke(d);
+      const strand = c.createLinearGradient(x, y, x, y + length);
+      strand.addColorStop(0, "#30181100");
+      strand.addColorStop(0.17, i % 3 ? "#321912" : "#231311");
+      c.fillStyle = strand;
+      c.fill(lock);
+      const sheen = c.createLinearGradient(x, y, x, y + length);
+      sheen.addColorStop(0, "#74381900");
+      sheen.addColorStop(0.45, i % 3 ? "#773e29" : "#9a5132");
+      sheen.addColorStop(1, "#71382000");
+      c.strokeStyle = sheen;
+      c.lineWidth = mess * 1.3;
+      c.stroke(glint);
     }
   }
-  c.translate(1460, 352 - tilt * 2 - fix * 2);
+  c.translate(1393, 352 - fix * 1.5);
   c.rotate(tilt * 0.065 + fix * 0.018 * Math.sin(t * 9));
-  c.translate(-1460, -352);
+  c.translate(-1393, -352);
   cut(c, img, hat);
   c.restore();
   cut(c, img, new Path2D("M1454 475L1513 453 1521 483 1461 500Z"));
