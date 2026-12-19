@@ -29,6 +29,7 @@ export function board(canvas: HTMLCanvasElement, empty: string, reader: string, 
     gone = false,
     timer = 0,
     last = 0,
+    due = 0,
     t = 0.25;
   canvas.width = frame.width;
   canvas.height = frame.height;
@@ -62,8 +63,14 @@ export function board(canvas: HTMLCanvasElement, empty: string, reader: string, 
 
   function tick(now: number) {
     if (gone || !moving()) return;
-    if (options.paused()) last = now;
-    else if (!last || now - last >= options.cadence()) {
+    if (options.paused()) {
+      last = now;
+      due = 0;
+    } else if (!last || now + 0.5 >= due) {
+      // Accumulate deadlines instead of rounding every interval up to a refresh.
+      // Skip missed frames after a stall and never queue catch-up draws.
+      const period = options.cadence();
+      due = (due && now - due < period ? due : now) + period;
       if (last) t += Math.min(0.15, (now - last) / 1000);
       last = now;
       if (t - story.touched >= (story.taps === 3 ? 5.6 : 2.2)) story.taps = 0;
@@ -75,7 +82,7 @@ export function board(canvas: HTMLCanvasElement, empty: string, reader: string, 
   function sync() {
     cancelAnimationFrame(timer);
     if (!ready || gone || document.hidden || options.suspended) return;
-    last = 0;
+    last = due = 0;
     if (options.motion !== "full" || reduced.matches) {
       story.taps = 0;
       story.touched = -10;

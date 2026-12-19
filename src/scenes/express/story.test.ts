@@ -1,8 +1,44 @@
 import { leaf, pinch } from "./newsprint";
 import { describe, expect, it } from "vitest";
-import { ReaderStory } from "./story";
+import { channel, ReaderStory } from "./story";
 
 describe("Steam Express", () => {
+  it("samples the face and wrist continuously at every display rate", () => {
+    for (const name of ["smile", "upperLip", "lowerLip", "cheek", "squint", "dimple", "blink", "glance", "reach", "lap", "hat", "mess", "tilt"] as const) {
+      let prior = 0;
+      let maxStep = 0;
+      for (let f = 0; f <= 720; f++) {
+        const value = channel(name, f / 120);
+        maxStep = Math.max(maxStep, Math.abs(value - prior));
+        prior = value;
+      }
+      expect(maxStep).toBeGreaterThan(0);
+      expect(maxStep).toBeLessThan(0.09);
+      expect(prior).toBe(0);
+    }
+  });
+
+  it("lifts the corner before parting the lips and relaxes the cheek last", () => {
+    expect(channel("smile", 0.44)).toBeGreaterThan(0);
+    expect(channel("lowerLip", 0.44)).toBe(0);
+    expect(channel("cheek", 0.44)).toBe(0);
+    expect(channel("lowerLip", 1.8)).toBe(0);
+    expect(channel("cheek", 1.8)).toBeGreaterThan(0);
+  });
+
+  it("keeps the leading edge continuous through the fold", () => {
+    for (const v of [0, 0.25, 0.72, 1]) {
+      let prev = leaf(1, v, 0, 0);
+      let maxStep = 0;
+      for (let i = 1; i <= 160; i++) {
+        const point = leaf(1, v, i / 160, 0);
+        maxStep = Math.max(maxStep, Math.hypot(point[0] - prev[0], point[1] - prev[1]));
+        prev = point;
+      }
+      expect(maxStep).toBeLessThan(3);
+    }
+    expect(leaf(1, 0, 0.5, 0)[1]).toBeLessThan(490);
+  });
   it("turns a leaf slowly, then reads a fresh column", () => {
     const story = new ReaderStory();
     expect(story.pose(4).page).toBe(0);
