@@ -46,10 +46,8 @@ export class ReaderStory {
     const mess = big
       ? channel("mess", dt) + this.previous.mess * (1 - up(0, 0.24))
       : (this.previous.mess + (this.taps / 3 - this.previous.mess) * up(0, 0.24)) * (1 - up(1, 1.56));
+    const cover = big ? channel("cover", dt) : 0;
     const glance = big ? channel("glance", dt) : 0;
-    // She notices the loose curl first. Her smile follows the
-    // glance and softens again while her fingers come up to her temple.
-    const smile = big ? channel("smile", dt) : 0;
     // Close for the sweep past her eye, then look back down while
     // finishing the adjustment. The wrist may stay raised much longer.
     const flinch = big ? channel("blink", dt) : hold(0.78, 0.9, 0.98, 1.18);
@@ -70,9 +68,7 @@ export class ReaderStory {
     const lips = ease(resting / 0.98) - ease((resting - 2.15) / 1.22) + (1 - blend) * this.previous.lips;
     const page = ease((t - this.turnAt) / 2.65);
     const interrupted = this.previous.page * (1 - blend);
-    const face = (key: keyof typeof gesture) => big ? channel(key, dt) : 0;
-    return { upperLip: face("upperLip"), lowerLip: face("lowerLip"), cheek: face("cheek"), squint: face("squint"), dimple: face("dimple"),
-      lap, reach, hat, mess, tilt, glance, smile, blink, page, lips, interrupted, edition: this.edition };
+    return { lap, reach, hat, mess, tilt, glance, cover, blink, page, lips, interrupted, edition: this.edition };
   }
 }
 
