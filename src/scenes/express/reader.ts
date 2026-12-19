@@ -169,9 +169,10 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
   c.drawImage(img, 0, 0);
   c.restore();
   c.save();
-  c.translate(1480, 452);
+  // Keep the neck anchored as the face turns behind the glove.
+  c.translate(1480 - 3 * pose.shake, 452);
   const nod = 0.026 * reach - 0.048 * cover - 0.034 * flip + 0.012 * Math.sin(cycle - 0.55) - 0.035 * lips;
-  c.rotate(nod);
+  c.rotate(nod - 0.036 * pose.shake);
   c.translate(-1480, -452);
   // Keep an unbroken mass of hair under the hat when the brim tips up.
   c.fillStyle = "#301b17";
@@ -239,8 +240,8 @@ export function passenger(c: Brush, img: HTMLImageElement, t: number, pose: Pose
   const sweep = Math.sin(lift * Math.PI);
   // Sweep the loose curl back, then settle the front edge of the hat.
   const comb = 1 - mess;
-  const templeX = 1414 * cover + (1425 + 39 * comb - 9 * fix) * (1 - cover);
-  const templeY = 456 * cover + (465 - 19 * comb - 43 * fix) * (1 - cover);
+  const templeX = (1414 - 2.5 * pose.shake) * cover + (1425 + 39 * comb - 9 * fix) * (1 - cover);
+  const templeY = (456 + 2 * pose.shake) * cover + (465 - 19 * comb - 43 * fix) * (1 - cover);
   const x = gripX * (1 - lift) + (templeX + sway) * reach + (1393 + sway) * lips - (50 - 45 * reach) * sweep;
   const y = gripY * (1 - lift) + (templeY - rise) * reach + (505 - rise) * lips + 35 * reach * sweep;
   arm(c, img, x, y, lift, Math.PI + 0.38 + angle * (1 - lift) + (1.6 - 0.61 * cover) * reach + 1.26 * lips, sx, sy);

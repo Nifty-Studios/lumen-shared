@@ -4,7 +4,7 @@ import { channel, ReaderStory } from "./story";
 
 describe("Steam Express", () => {
   it("samples the face and wrist continuously at every display rate", () => {
-    for (const name of ["cover", "blink", "glance", "reach", "lap", "hat", "mess", "tilt"] as const) {
+    for (const name of ["cover", "shakeLeft", "shakeRight", "reach", "lap", "hat", "mess", "tilt"] as const) {
       let prior = 0;
       let maxStep = 0;
       for (let f = 0; f <= 720; f++) {
@@ -56,18 +56,21 @@ describe("Steam Express", () => {
     expect(story.pose(12).page).toBeGreaterThan(0);
   });
 
-  it("gives a brief sideways glance only after repeated teasing", () => {
+  it("shakes only while the glove covers her face and keeps the eyes still through the fix", () => {
     const story = new ReaderStory();
-    story.touch(0);
-    expect(story.pose(0.5).glance).toBe(0);
-    story.touch(0.6);
-    expect(story.pose(1.1).glance).toBe(0);
-    story.touch(1.2);
-    expect(story.pose(1.2).glance).toBe(0);
-    expect(story.pose(1.8)).toMatchObject({ glance: 1, mess: 1 });
-    expect(story.pose(2.3)).toMatchObject({ cover: 1, reach: 1, mess: 1 });
-    expect(story.pose(2.8)).toMatchObject({ glance: 0, mess: 1, reach: 1, cover: 1 });
-    expect(story.pose(3.4)).toMatchObject({ cover: 0, reach: 1 });
+    for (const t of [0, 0.25, 0.5]) story.touch(t);
+    for (let frame = 0; frame < 336; frame++) {
+      const pose = story.pose(0.5 + frame / 60);
+      expect(pose.blink).toBe(0);
+      if (pose.shake) {
+        expect(pose.cover).toBe(1);
+        expect(pose.reach).toBe(1);
+        expect(pose.mess).toBe(1);
+      }
+      if (frame === 73) expect(pose.shake).toBeCloseTo(1);
+      if (frame === 87) expect(pose.shake).toBeCloseTo(-0.74);
+      if (frame === 135) expect(pose).toMatchObject({ cover: 0, shake: 0, reach: 1 });
+    }
   });
 
   it("closes quickly, holds, then opens more gradually", () => {
@@ -88,17 +91,11 @@ describe("Steam Express", () => {
     expect(story.pose(1.15).blink).toBe(0);
   });
 
-  it("glances up and reopens her eye before the hat adjustment", () => {
+  it("keeps the short flinch for just one tap", () => {
     const story = new ReaderStory();
     story.touch(0);
-    expect(story.pose(0.94)).toMatchObject({ blink: 1 });
+    expect(story.pose(0.94)).toMatchObject({ blink: 1, shake: 0, cover: 0 });
     expect(story.pose(1.2)).toMatchObject({ blink: 0, reach: 1 });
-    for (const t of [2.8, 3, 3.2]) story.touch(t);
-    expect(story.pose(3.55).glance).toBeGreaterThan(0);
-    expect(story.pose(4.1)).toMatchObject({ glance: 1, blink: 0 });
-    expect(story.pose(4.5)).toMatchObject({ blink: 1 });
-    expect(story.pose(5.2)).toMatchObject({ blink: 0, reach: 1 });
-    expect(story.pose(6.7)).toMatchObject({ blink: 0, hat: 1 });
   });
 
   it("keeps her free hand clear of the pages while she touches her lips", () => {

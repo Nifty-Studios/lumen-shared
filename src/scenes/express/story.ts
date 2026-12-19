@@ -47,14 +47,13 @@ export class ReaderStory {
       ? channel("mess", dt) + this.previous.mess * (1 - up(0, 0.24))
       : (this.previous.mess + (this.taps / 3 - this.previous.mess) * up(0, 0.24)) * (1 - up(1, 1.56));
     const cover = big ? channel("cover", dt) : 0;
-    const glance = big ? channel("glance", dt) : 0;
-    // Close for the sweep past her eye, then look back down while
-    // finishing the adjustment. The wrist may stay raised much longer.
-    const flinch = big ? channel("blink", dt) : hold(0.78, 0.9, 0.98, 1.18);
+    // A small turn and a softer return, both behind the raised glove.
+    const shake = big ? channel("shakeLeft", dt) - 0.74 * channel("shakeRight", dt) : 0;
+    const flinch = big ? 0 : hold(0.78, 0.9, 0.98, 1.18);
     if (t >= this.blinkAt + 0.36) this.blinkAt = t + 4.6 + 1.35 * Math.sin(t * 1.7);
     const age = t - this.blinkAt;
     const idle = ease(age / 0.11) - ease((age - 0.17) / 0.19);
-    const blink = Math.max(flinch, this.previous.blink * (1 - up(0, 0.19)), idle * (1 - hold(0, 0.17, 1.8, 2.1)));
+    const blink = big && dt < 5.6 ? 0 : Math.max(flinch, this.previous.blink * (1 - up(0, 0.19)), idle * (1 - hold(0, 0.17, 1.8, 2.1)));
     const tilt = big ? channel("tilt", dt) : 0;
     if (t >= this.turnAt + 2.65) {
       this.turnAt = t + 11 + ((this.edition * 7) % 6);
@@ -68,7 +67,7 @@ export class ReaderStory {
     const lips = ease(resting / 0.98) - ease((resting - 2.15) / 1.22) + (1 - blend) * this.previous.lips;
     const page = ease((t - this.turnAt) / 2.65);
     const interrupted = this.previous.page * (1 - blend);
-    return { lap, reach, hat, mess, tilt, glance, cover, blink, page, lips, interrupted, edition: this.edition };
+    return { lap, reach, hat, mess, tilt, shake, cover, blink, page, lips, interrupted, edition: this.edition };
   }
 }
 

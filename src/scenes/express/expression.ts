@@ -34,10 +34,9 @@ function wash(c: Brush, x: number, y: number, w: number, h: number, ink: string,
   c.restore();
 }
 
-function eyelid(c: Brush, { blink, glance }: Pose) {
+function eyelid(c: Brush, { blink }: Pose) {
   // Keep the painted eye for the resting pose. The lid travels over the
   // iris. Its outer corner sits higher because her head is inclined.
-  const look = glance * (1 - blink);
   c.save();
   // Cover the resting lash tips as well as the iris. Leave the bridge of
   // the nose and the brow outside the paint.
@@ -48,14 +47,14 @@ function eyelid(c: Brush, { blink, glance }: Pose) {
   wash(c, 1416, 401, 6.7, 6.7, "#b36946", 0.59);
   wash(c, 1404.5, 402, 4.8, 5.8, "#955035", 0.56);
   wash(c, 1409, 401.5, 11, 8.2, "#883f28a8");
-  const crease = blink * 1.7 - look * 1.4;
-  const inner = 409.2 + blink * 0.8 - 4.4 * look;
-  const outer = 398.5 + blink * 4.5 + 1.2 * look;
-  const h1 = 407.8 + blink * 4.3 - 7.8 * look;
-  const h2 = 402.3 + blink * 7.6 - 4.8 * look;
+  const crease = blink * 1.7;
+  const inner = 409.2 + blink * 0.8;
+  const outer = 398.5 + blink * 4.5;
+  const h1 = 407.8 + blink * 4.3;
+  const h2 = 402.3 + blink * 7.6;
   const top = `M1402 ${inner} C1406 ${h1} 1414 ${h2} 1418 ${outer}`;
-  const bottom = `M1402 ${inner} C1406 ${412.1 - look * 3.2} 1414 ${409.9 - look * 4.8} 1418 ${outer}`;
-  wash(c, 1409.5, 408 + blink * 2 - look * 3, 9.5, 5.5, "#662e1db0");
+  const bottom = `M1402 ${inner} C1406 412.1 1414 409.9 1418 ${outer}`;
+  wash(c, 1409.5, 408 + blink * 2, 9.5, 5.5, "#662e1db0");
   const lid = c.createLinearGradient(1408, 395 + crease, 1410, 410 + crease);
   lid.addColorStop(0, "#894329");
   lid.addColorStop(0.34, "#b66b47");
@@ -74,13 +73,13 @@ function eyelid(c: Brush, { blink, glance }: Pose) {
     c.save();
     const opening = new Path2D(
       top +
-        ` C1414 ${409.9 - look * 4.8} 1406 ${412.1 - look * 3.2} 1402 ${inner}`,
+        ` C1414 409.9 1406 412.1 1402 ${inner}`,
     );
     c.clip(opening);
     c.fillStyle = "#bd8761";
     c.fillRect(1401, 395, 19, 20);
-    const x = 1409.6 - 1.55 * glance,
-      y = 407.4 - 5.1 * glance;
+    const x = 1409.6,
+      y = 407.4;
     c.fillStyle = "#2d150e";
     c.beginPath();
     c.ellipse(x, y, 4.35, 5.4, 0, 0, Math.PI * 2);
@@ -100,19 +99,19 @@ function eyelid(c: Brush, { blink, glance }: Pose) {
     const v = 1 - u;
     const x = 1402 * v ** 3 + 3 * 1406 * u * v * v + 3 * 1414 * u * u * v + 1418 * u ** 3;
     const y = inner * v ** 3 + 3 * h1 * u * v * v + 3 * h2 * u * u * v + outer * u ** 3;
-    const tip = 3.5 - 1.75 * look - 0.3 * blink;
+    const tip = 3.5 - 0.3 * blink;
     fill(c, `M${x - 0.7} ${y - 0.4} q0.2 1.9 -2.65 ${tip} q2.95 -0.3 3.65 ${-tip - 0.5}`, "#22110de6");
   }
   c.restore();
 }
 
 export function expression(c: Brush, pose: Pose) {
-  const { glance, blink } = pose;
-  if (!glance && !blink) return;
+  const { blink } = pose;
+  if (!blink) return;
   const brush = layer();
   eyelid(brush, pose);
   c.save();
-  c.globalAlpha = Math.min(1, Math.max(blink, glance) * 3.5);
+  c.globalAlpha = Math.min(1, blink * 3.5);
   c.drawImage(brush.canvas, 1390, 388);
   c.restore();
 }
